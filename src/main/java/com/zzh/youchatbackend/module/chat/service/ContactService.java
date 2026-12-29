@@ -16,6 +16,7 @@ import com.zzh.youchatbackend.module.chat.entity.po.Conversation;
 import com.zzh.youchatbackend.module.chat.entity.vo.ContactApplyVO;
 import com.zzh.youchatbackend.module.chat.entity.vo.ContactVO;
 import com.zzh.youchatbackend.module.common.entity.vo.UserVO;
+import com.zzh.youchatbackend.module.push.service.PushService;
 import com.zzh.youchatbackend.module.ws.WebSocketSessionRegistry;
 import com.zzh.youchatbackend.module.ws.WsFrame;
 import java.time.LocalDateTime;
@@ -35,19 +36,22 @@ public class ContactService {
    private final ConversationRepository conversationRepository;
    private final UserRepository userRepository;
    private final WebSocketSessionRegistry sessionRegistry;
+   private final PushService pushService;
 
    public ContactService(
       ContactRepository contactRepository,
       ContactApplyRepository contactApplyRepository,
       ConversationRepository conversationRepository,
       UserRepository userRepository,
-      WebSocketSessionRegistry sessionRegistry
+      WebSocketSessionRegistry sessionRegistry,
+      PushService pushService
    ) {
       this.contactRepository = contactRepository;
       this.contactApplyRepository = contactApplyRepository;
       this.conversationRepository = conversationRepository;
       this.userRepository = userRepository;
       this.sessionRegistry = sessionRegistry;
+      this.pushService = pushService;
    }
 
    public List<ContactVO> listFriends(String uid) {
@@ -110,6 +114,7 @@ public class ContactService {
                      this.createMutualFriendship(applicantUid, targetUid, now);
                      ContactApplyVO vo = this.toApplyVO(auto, target);
                      this.pushFriendAccepted(applicantUid, targetUid);
+                     this.pushService.notifyFriendAccepted(targetUid, applicantUid, Conversation.directConversationId(applicantUid, targetUid));
                      return vo;
                   } else {
                      Optional<ContactApply> pending = this.contactApplyRepository.findPending(applicantUid, targetUid);
@@ -127,6 +132,7 @@ public class ContactService {
                         this.contactApplyRepository.save(apply);
                         ContactApplyVO incomingPayload = this.toApplyVO(apply, applicant);
                         this.sessionRegistry.sendToUser(targetUid, WsFrame.builder().type("FRIEND_REQUEST").payload(incomingPayload).build());
+                        this.pushService.notifyFriendRequest(applicantUid, targetUid, apply.getApplyInfo());
                         return this.toApplyVO(apply, target);
                      }
                   }
@@ -166,6 +172,9 @@ public class ContactService {
                newStatus = ContactApplyStatusEnum.ACCEPTED;
                this.createMutualFriendship(apply.getApplicantId(), apply.getContactId(), LocalDateTime.now());
                this.pushFriendAccepted(apply.getApplicantId(), apply.getContactId());
+               this.pushService.notifyFriendAccepted(
+                  apply.getApplicantId(), operatorUid, Conversation.directConversationId(apply.getApplicantId(), operatorUid)
+               );
                break;
             case "REJECT":
                newStatus = ContactApplyStatusEnum.REJECTED;
@@ -245,8 +254,8 @@ public class ContactService {
             WsFrame.builder()
                .type("FRIEND_ACCEPTED")
                .payload(
-                  Map.of(
-                     "conversationId", cid, "peerUid", uidB, "peer", (String)(userB == null ? Map.of() : UserVO.of(userB, this.sessionRegistry.isOnline(uidB)))
+                  Map.<String, Object>of(
+                     "conversationId", cid, "peerUid", uidB, "peer", userB == null ? Map.of() : UserVO.of(userB, this.sessionRegistry.isOnline(uidB))
                   )
                )
                .build()
@@ -257,8 +266,8 @@ public class ContactService {
             WsFrame.builder()
                .type("FRIEND_ACCEPTED")
                .payload(
-                  Map.of(
-                     "conversationId", cid, "peerUid", uidA, "peer", (String)(userA == null ? Map.of() : UserVO.of(userA, this.sessionRegistry.isOnline(uidA)))
+                  Map.<String, Object>of(
+                     "conversationId", cid, "peerUid", uidA, "peer", userA == null ? Map.of() : UserVO.of(userA, this.sessionRegistry.isOnline(uidA))
                   )
                )
                .build()

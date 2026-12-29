@@ -14,6 +14,7 @@ import com.zzh.youchatbackend.module.chat.entity.po.Conversation;
 import com.zzh.youchatbackend.module.chat.entity.po.UserConversation;
 import com.zzh.youchatbackend.module.chat.entity.vo.ConversationVO;
 import com.zzh.youchatbackend.module.common.entity.vo.UserVO;
+import com.zzh.youchatbackend.module.push.service.PushService;
 import com.zzh.youchatbackend.module.ws.WebSocketSessionRegistry;
 import com.zzh.youchatbackend.module.ws.WsFrame;
 import java.util.List;
@@ -29,19 +30,22 @@ public class ChatService {
    private final ContactRepository contactRepository;
    private final UserRepository userRepository;
    private final WebSocketSessionRegistry sessionRegistry;
+   private final PushService pushService;
 
    public ChatService(
       ConversationRepository conversationRepository,
       MessageRepository messageRepository,
       ContactRepository contactRepository,
       UserRepository userRepository,
-      WebSocketSessionRegistry sessionRegistry
+      WebSocketSessionRegistry sessionRegistry,
+      PushService pushService
    ) {
       this.conversationRepository = conversationRepository;
       this.messageRepository = messageRepository;
       this.contactRepository = contactRepository;
       this.userRepository = userRepository;
       this.sessionRegistry = sessionRegistry;
+      this.pushService = pushService;
    }
 
    public List<ConversationVO> listConversations(String uid) {
@@ -106,6 +110,7 @@ public class ChatService {
                WsFrame frame = WsFrame.builder().type("NEW_MESSAGE").payload(message).build();
                this.sessionRegistry.sendToUser(peerUid, frame);
                this.sessionRegistry.sendToUser(senderUid, frame);
+               this.pushService.notifyNewMessage(senderUid, peerUid, message);
             }
 
             return message;

@@ -126,3 +126,29 @@ CREATE TABLE IF NOT EXISTS `system_config` (
     `updated_at` BIGINT NOT NULL,
     PRIMARY KEY (`config_key`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `push_device` (
+    `device_key` VARCHAR(64) NOT NULL,
+    `uid` VARCHAR(32) NOT NULL,
+    `platform` VARCHAR(16) NOT NULL,
+    `provider` VARCHAR(16) NOT NULL,
+    `token` VARCHAR(4096) NOT NULL,
+    `apns_environment` VARCHAR(16) NULL,
+    `app_version` VARCHAR(32) NULL,
+    `locale` VARCHAR(32) NULL,
+    `created_at` BIGINT NOT NULL,
+    `updated_at` BIGINT NOT NULL,
+    PRIMARY KEY (`device_key`),
+    KEY `idx_push_device_uid` (`uid`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `push_settings` (
+    `uid` VARCHAR(32) NOT NULL,
+    `enabled` TINYINT(1) NOT NULL DEFAULT 1,
+    `show_preview` TINYINT(1) NOT NULL DEFAULT 1,
+    `sound` TINYINT(1) NOT NULL DEFAULT 1,
+    `friend_request` TINYINT(1) NOT NULL DEFAULT 1,
+    `muted_conversation_ids` TEXT NULL,
+    `updated_at` BIGINT NOT NULL,
+    PRIMARY KEY (`uid`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

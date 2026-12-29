@@ -11,6 +11,8 @@ rules_version = '2';
 // - conversations/{conversationId}/dedup/{senderUid}_{clientMsgId}: msgId, seq, createdAt
 // - user_conversations/{uid}_{conversationId}: uid, conversationId, peerUid, type, unreadCount, lastReadSeq, lastSeq, lastMessagePreview, lastMessageSenderUid, lastMessageTime, updatedAt
 // - refresh_tokens/{tokenHash}: tokenHash, uid, expiresAt, revoked, createdAt
+// - push_devices/{deviceKey}: deviceKey, uid, platform, provider, token, apnsEnvironment, appVersion, locale, createdAt, updatedAt
+// - push_settings/{uid}: uid, enabled, showPreview, sound, friendRequest, mutedConversationIds, updatedAt
 // - _system_config/jwt_rsa_keypair: publicKeyPem, privateKeyPem, updatedAt
 //
 // Access Matrix:
