@@ -10,6 +10,8 @@ pom.xml
 mvnw
 mvnw.cmd
 LICENSE
+README.md
+docs/
 target/classes/
 target/test-classes/
 target/generated-sources/
