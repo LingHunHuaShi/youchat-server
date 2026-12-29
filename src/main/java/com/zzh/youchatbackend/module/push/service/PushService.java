@@ -237,7 +237,8 @@ public class PushService {
          String senderName = this.resolveDisplayName(senderUid);
          int badge = Math.max(1, this.conversationRepository.listByUser(recipientUid).stream().mapToInt(UserConversation::getUnreadCount).sum());
          String title = settings.isShowPreview() ? senderName : "YouChat";
-         String body = settings.isShowPreview() ? truncate(message.getContent(), 140) : "你收到一条新消息";
+         String preview = formatMessagePreview(message);
+         String body = settings.isShowPreview() ? truncate(preview, 140) : "你收到一条新消息";
          Map<String, String> data = Map.of(
             "conversationId", message.getConversationId(),
             "senderUid", senderUid,
@@ -248,6 +249,58 @@ public class PushService {
          this.dispatchAll(devices, payload);
       } catch (Exception e) {
          log.warn("notifyNewMessage failed for recipient={}: {}", recipientUid, e.getMessage());
+      }
+   }
+
+   @Async
+   public void notifyGroupMessage(
+      String senderUid,
+      String groupName,
+      List<String> memberUids,
+      ChatMessage message,
+      List<String> mentionedUids
+   ) {
+      if (memberUids == null || message == null || "SYSTEM".equalsIgnoreCase(message.getMsgType())) {
+         return;
+      }
+      String senderName = this.resolveDisplayName(senderUid);
+      String basePreview = truncate(formatMessagePreview(message), 120);
+      boolean mentionAll = mentionedUids != null && mentionedUids.contains("ALL");
+
+      for (String recipientUid : memberUids) {
+         if (recipientUid == null || recipientUid.equals(senderUid)) {
+            continue;
+         }
+         try {
+            boolean isMentioned = mentionAll || (mentionedUids != null && mentionedUids.contains(recipientUid));
+            PushSettings settings = this.pushRepository.findSettings(recipientUid).orElseGet(() -> PushSettings.defaults(recipientUid));
+            if (!settings.isEnabled()) {
+               continue;
+            }
+            List<String> muted = settings.getMutedConversationIds();
+            if (!isMentioned && muted != null && muted.contains(message.getConversationId())) {
+               continue;
+            }
+            List<PushDevice> devices = this.pushRepository.listDevices(recipientUid);
+            if (devices.isEmpty()) {
+               continue;
+            }
+            int badge = Math.max(1, this.conversationRepository.listByUser(recipientUid).stream().mapToInt(UserConversation::getUnreadCount).sum());
+            String title = settings.isShowPreview() ? (groupName == null || groupName.isBlank() ? "群聊消息" : groupName) : "YouChat";
+            String prefix = isMentioned ? "[有人@你] " : "";
+            String body = settings.isShowPreview() ? (prefix + senderName + ": " + basePreview) : (prefix + "你收到一条群消息");
+            Map<String, String> data = Map.of(
+               "conversationId", message.getConversationId(),
+               "senderUid", senderUid,
+               "msgId", message.getMsgId() == null ? "" : message.getMsgId(),
+               "seq", String.valueOf(message.getSeq()),
+               "mentioned", String.valueOf(isMentioned)
+            );
+            PushPayload payload = new PushPayload("NEW_MESSAGE", title, body, badge, settings.isSound(), message.getConversationId(), data);
+            this.dispatchAll(devices, payload);
+         } catch (Exception e) {
+            log.warn("notifyGroupMessage failed for recipient={}: {}", recipientUid, e.getMessage());
+         }
       }
    }
 
@@ -324,6 +377,30 @@ public class PushService {
       } catch (Exception e) {
          log.warn("notifyFriendAccepted failed for recipient={}: {}", recipientUid, e.getMessage());
       }
+   }
+
+   public static String formatMessagePreview(ChatMessage message) {
+      if (message == null) {
+         return "";
+      }
+      if (message.isRecalled()) {
+         return message.getContent() == null || message.getContent().isBlank() ? "撤回了一条消息" : message.getContent();
+      }
+      String type = message.getMsgType() == null ? "TEXT" : message.getMsgType().toUpperCase(Locale.ROOT);
+      return switch (type) {
+         case "IMAGE" -> "[图片]";
+         case "VOICE" -> message.getMediaDurationMs() != null && message.getMediaDurationMs() > 0
+            ? "[语音 " + Math.max(1, Math.round(message.getMediaDurationMs() / 1000.0)) + "\"]"
+            : "[语音]";
+         case "VIDEO" -> "[视频]";
+         case "FILE" -> message.getFileName() != null && !message.getFileName().isBlank()
+            ? "[文件] " + message.getFileName()
+            : "[文件]";
+         case "FORWARD" -> message.getForwardTitle() != null && !message.getForwardTitle().isBlank()
+            ? "[聊天记录] " + message.getForwardTitle()
+            : "[聊天记录]";
+         default -> message.getContent() == null ? "" : message.getContent();
+      };
    }
 
    private void dispatchAll(List<PushDevice> devices, PushPayload payload) {

@@ -10,6 +10,8 @@ import com.zzh.youchatbackend.module.common.entity.vo.ChangePasswordRequest;
 import com.zzh.youchatbackend.module.common.entity.vo.UpdateProfileRequest;
 import com.zzh.youchatbackend.module.common.entity.vo.UserVO;
 import com.zzh.youchatbackend.module.common.service.UserService;
+import com.zzh.youchatbackend.module.media.entity.MediaObject;
+import com.zzh.youchatbackend.module.media.service.MediaService;
 import com.zzh.youchatbackend.module.ws.WebSocketSessionRegistry;
 import java.util.List;
 import java.util.Locale;
@@ -23,14 +25,20 @@ public class UserServiceImpl implements UserService {
    private final RefreshTokenRepository refreshTokenRepository;
    private final PasswordEncoder passwordEncoder;
    private final WebSocketSessionRegistry sessionRegistry;
+   private final MediaService mediaService;
 
    public UserServiceImpl(
-      UserRepository userRepository, RefreshTokenRepository refreshTokenRepository, PasswordEncoder passwordEncoder, WebSocketSessionRegistry sessionRegistry
+      UserRepository userRepository,
+      RefreshTokenRepository refreshTokenRepository,
+      PasswordEncoder passwordEncoder,
+      WebSocketSessionRegistry sessionRegistry,
+      MediaService mediaService
    ) {
       this.userRepository = userRepository;
       this.refreshTokenRepository = refreshTokenRepository;
       this.passwordEncoder = passwordEncoder;
       this.sessionRegistry = sessionRegistry;
+      this.mediaService = mediaService;
    }
 
    @Override
@@ -48,9 +56,7 @@ public class UserServiceImpl implements UserService {
 
    @Override
    public List<User> getUserList(UserQuery q) {
-      return this.userRepository
-         .findAll()
-         .stream()
+      return this.userRepository.findAll().stream()
          .filter(u -> q == null || q.getUid() == null || q.getUid().equals(u.getUid()))
          .filter(u -> q == null || q.getUidFuzzy() == null || this.contains(u.getUid(), q.getUidFuzzy()))
          .filter(u -> q == null || q.getEmail() == null || q.getEmail().equalsIgnoreCase(u.getEmail()))
@@ -86,27 +92,47 @@ public class UserServiceImpl implements UserService {
       if (request.getNickName() != null && !request.getNickName().isBlank()) {
          user.setNickName(request.getNickName().trim());
       }
-
       if (request.getGender() != null) {
          user.setGender(request.getGender());
       }
-
       if (request.getPrivacyLevel() != null) {
          user.setPrivacyLevel(request.getPrivacyLevel());
       }
-
       if (request.getIntroduction() != null) {
          user.setIntroduction(request.getIntroduction().trim());
       }
-
       if (request.getAreaName() != null) {
          user.setAreaName(request.getAreaName().trim());
       }
-
       if (request.getAreaCode() != null) {
          user.setAreaCode(request.getAreaCode().trim());
       }
+      if (request.getAvatarUrl() != null && !request.getAvatarUrl().isBlank()) {
+         user.setAvatarUrl(request.getAvatarUrl().trim());
+      }
+      if (request.getAvatarMediaId() != null && !request.getAvatarMediaId().isBlank()) {
+         user.setAvatarMediaId(request.getAvatarMediaId().trim());
+      }
+      this.userRepository.update(user);
+      return UserVO.of(user, this.sessionRegistry.isOnline(uid));
+   }
 
+   @Override
+   public UserVO updateAvatar(String uid, String mediaId, String avatarUrl, String apiBaseUrl) {
+      User user = this.userRepository.findByUid(uid).orElseThrow(() -> new BusinessException(HttpStatus.NOT_FOUND, "User not found"));
+      if (mediaId != null && !mediaId.isBlank()) {
+         MediaObject media = this.mediaService.requireReady(mediaId.trim());
+         if (!uid.equals(media.getOwnerUid())) {
+            throw new BusinessException(HttpStatus.FORBIDDEN, "Not owner of this avatar media");
+         }
+         String resolvedUrl = this.mediaService.buildDownloadUrl(media, apiBaseUrl, media.getThumbnailKey() != null);
+         user.setAvatarMediaId(media.getMediaId());
+         user.setAvatarUrl(resolvedUrl);
+      } else if (avatarUrl != null && !avatarUrl.isBlank()) {
+         user.setAvatarUrl(avatarUrl.trim());
+      } else {
+         throw new BusinessException(HttpStatus.BAD_REQUEST, "mediaId or avatarUrl is required");
+      }
       this.userRepository.update(user);
       return UserVO.of(user, this.sessionRegistry.isOnline(uid));
    }
@@ -116,11 +142,10 @@ public class UserServiceImpl implements UserService {
       User user = this.userRepository.findByUid(uid).orElseThrow(() -> new BusinessException(HttpStatus.NOT_FOUND, "User not found"));
       if (!this.passwordEncoder.matches(request.getOldPassword(), user.getPassword())) {
          throw new BusinessException(HttpStatus.BAD_REQUEST, "Current password is incorrect");
-      } else {
-         user.setPassword(this.passwordEncoder.encode(request.getNewPassword()));
-         this.userRepository.update(user);
-         this.refreshTokenRepository.revokeAllForUser(uid);
       }
+      user.setPassword(this.passwordEncoder.encode(request.getNewPassword()));
+      this.userRepository.update(user);
+      this.refreshTokenRepository.revokeAllForUser(uid);
    }
 
    private boolean contains(String haystack, String needle) {

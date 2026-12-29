@@ -20,11 +20,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Repository;
 
 @Repository
-@ConditionalOnProperty(
-   name = {"youchat.storage.type"},
-   havingValue = "firestore",
-   matchIfMissing = true
-)
+@ConditionalOnProperty(name = {"youchat.storage.type"}, havingValue = "firestore", matchIfMissing = true)
 public class FirestoreGroupRepository implements GroupRepository {
    static final String COLLECTION = "groups";
    private final Firestore firestore;
@@ -37,8 +33,8 @@ public class FirestoreGroupRepository implements GroupRepository {
    public Optional<Group> findByGid(String gid) {
       if (gid != null && !gid.isBlank()) {
          try {
-            DocumentSnapshot doc = this.firestore.collection("groups").document(gid).get().get();
-            return doc.exists() ? Optional.of(this.toGroup(doc.getData())) : Optional.empty();
+            DocumentSnapshot doc = this.firestore.collection(COLLECTION).document(gid).get().get();
+            return doc.exists() && doc.getData() != null ? Optional.of(this.toGroup(doc.getData())) : Optional.empty();
          } catch (ExecutionException | InterruptedException var3) {
             throw this.error("findByGid", var3);
          }
@@ -50,13 +46,11 @@ public class FirestoreGroupRepository implements GroupRepository {
    @Override
    public List<Group> findByOwnerUid(String ownerUid) {
       try {
-         List<QueryDocumentSnapshot> docs = this.firestore.collection("groups").whereEqualTo("ownerUid", ownerUid).get().get().getDocuments();
+         List<QueryDocumentSnapshot> docs = this.firestore.collection(COLLECTION).whereEqualTo("ownerUid", ownerUid).get().get().getDocuments();
          List<Group> result = new ArrayList<>(docs.size());
-
          for (QueryDocumentSnapshot doc : docs) {
             result.add(this.toGroup(doc.getData()));
          }
-
          return result;
       } catch (ExecutionException | InterruptedException var6) {
          throw this.error("findByOwnerUid", var6);
@@ -85,13 +79,11 @@ public class FirestoreGroupRepository implements GroupRepository {
 
    private List<Group> findAll() {
       try {
-         List<QueryDocumentSnapshot> docs = this.firestore.collection("groups").limit(200).get().get().getDocuments();
+         List<QueryDocumentSnapshot> docs = this.firestore.collection(COLLECTION).limit(200).get().get().getDocuments();
          List<Group> result = new ArrayList<>(docs.size());
-
          for (QueryDocumentSnapshot doc : docs) {
             result.add(this.toGroup(doc.getData()));
          }
-
          return result;
       } catch (ExecutionException | InterruptedException var5) {
          throw this.error("findAll", var5);
@@ -101,7 +93,7 @@ public class FirestoreGroupRepository implements GroupRepository {
    @Override
    public Group save(Group group) {
       try {
-         this.firestore.collection("groups").document(group.getGid()).set(this.toMap(group)).get();
+         this.firestore.collection(COLLECTION).document(group.getGid()).set(this.toMap(group)).get();
          return group;
       } catch (ExecutionException | InterruptedException var3) {
          throw this.error("save", var3);
@@ -116,7 +108,7 @@ public class FirestoreGroupRepository implements GroupRepository {
    @Override
    public void deleteByGid(String gid) {
       try {
-         this.firestore.collection("groups").document(gid).delete().get();
+         this.firestore.collection(COLLECTION).document(gid).delete().get();
       } catch (ExecutionException | InterruptedException var3) {
          throw this.error("deleteByGid", var3);
       }
@@ -132,6 +124,10 @@ public class FirestoreGroupRepository implements GroupRepository {
       map.put("groupStats", (g.getGroupStats() == null ? GroupStatsEnum.NORMAL : g.getGroupStats()).name());
       map.put("createTime", FirestoreSupport.toEpochMillis(g.getCreateTime()));
       map.put("updateTime", FirestoreSupport.toEpochMillis(g.getUpdateTime()));
+      map.put("avatarUrl", g.getAvatarUrl());
+      map.put("avatarMediaId", g.getAvatarMediaId());
+      map.put("maxMembers", g.getMaxMembers() == null ? 500 : g.getMaxMembers());
+      map.put("joinApprovalRequired", Boolean.TRUE.equals(g.getJoinApprovalRequired()));
       return map;
    }
 
@@ -147,6 +143,10 @@ public class FirestoreGroupRepository implements GroupRepository {
          .groupStats(s == null ? GroupStatsEnum.NORMAL : GroupStatsEnum.valueOf(s))
          .createTime(FirestoreSupport.fromEpochMillis(data.get("createTime")))
          .updateTime(FirestoreSupport.fromEpochMillis(data.get("updateTime")))
+         .avatarUrl(FirestoreSupport.getString(data, "avatarUrl"))
+         .avatarMediaId(FirestoreSupport.getString(data, "avatarMediaId"))
+         .maxMembers(FirestoreSupport.getInt(data, "maxMembers", 500))
+         .joinApprovalRequired(FirestoreSupport.getBoolean(data, "joinApprovalRequired", false))
          .build();
    }
 
@@ -154,7 +154,6 @@ public class FirestoreGroupRepository implements GroupRepository {
       if (e instanceof InterruptedException) {
          Thread.currentThread().interrupt();
       }
-
       return new BusinessException(HttpStatus.INTERNAL_SERVER_ERROR, "Firestore error during group " + op, e);
    }
 }

@@ -21,5 +21,7 @@ public interface UserService {
 
    UserVO updateProfile(String uid, UpdateProfileRequest request);
 
+   UserVO updateAvatar(String uid, String mediaId, String avatarUrl, String apiBaseUrl);
+
    void changePassword(String uid, ChangePasswordRequest request);
 }
