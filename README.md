@@ -37,36 +37,69 @@ Base path: `/api` (endpoints require `Authorization: Bearer <accessToken>` excep
 | Users | `GET /api/users/search` | Search by UID / email / nickname |
 | Users | `GET /api/users/{uid}` | Get user profile |
 | Users | `PUT /api/users/me` | Update current user profile |
+| Users | `PUT /api/users/me/avatar` | Bind uploaded cropped avatar media |
 | Users | `PUT /api/users/me/password` | Change password |
-| Contacts | `GET /api/contacts` | List friends |
+| Contacts | `GET /api/contacts` | List friends (with remark & group name) |
+| Contacts | `PUT /api/contacts/{contactUid}` | Update friend remark & group name |
+| Contacts | `GET /api/contacts/groups` | List friend group names |
+| Contacts | `GET /api/contacts/blacklist` | List blocked users |
+| Contacts | `POST /api/contacts/{targetUid}/block` | Block user |
+| Contacts | `DELETE /api/contacts/{targetUid}/block` | Unblock user |
 | Contacts | `POST /api/contacts/apply` | Send friend request |
 | Contacts | `GET /api/contacts/applies` | List incoming & outgoing requests |
 | Contacts | `POST /api/contacts/applies/{applyId}/handle` | `ACCEPT` / `REJECT` / `BLOCK` |
 | Contacts | `DELETE /api/contacts/{contactUid}` | Delete friend |
-| Chat | `GET /api/conversations` | List conversations with unread counts |
+| Groups | `GET /api/groups` / `GET /api/groups/search` | List joined groups / search active groups |
+| Groups | `POST /api/groups` / `PUT /api/groups/{gid}` / `DELETE /api/groups/{gid}` | Create / update / dissolve group |
+| Groups | `PUT /api/groups/{gid}/avatar` | Update group avatar media |
+| Groups | `GET /api/groups/{gid}/members` | List group members & roles |
+| Groups | `POST /api/groups/{gid}/invite` / `POST /api/groups/{gid}/join` | Invite friends or apply to join |
+| Groups | `GET /api/groups/{gid}/requests` / `GET /api/groups/requests/pending` | List pending join requests |
+| Groups | `POST /api/groups/{gid}/requests/{requestId}/handle` | `APPROVE` / `REJECT` join request |
+| Groups | `DELETE /api/groups/{gid}/members/{targetUid}` / `POST /api/groups/{gid}/leave` | Kick member / leave group |
+| Groups | `PUT /api/groups/{gid}/members/{targetUid}/role` / `POST /api/groups/{gid}/transfer` | Promote/demote admin / transfer owner |
+| Groups | `PUT /api/groups/{gid}/members/me` | Update my nickname in group |
+| Chat | `GET /api/conversations` | List direct & group conversations (pinned first) |
 | Chat | `POST /api/conversations/direct` | Open/create direct conversation |
+| Chat | `PUT /api/conversations/{conversationId}/pin` | Pin or unpin conversation |
+| Chat | `POST /api/conversations/{conversationId}/clear` | Clear conversation history for current user |
+| Chat | `DELETE /api/conversations/{conversationId}` | Hide/delete conversation (`?clearHistory=true`) |
 | Chat | `GET /api/conversations/{conversationId}/messages` | Sync (`afterSeq`) or paginate (`beforeSeq`) messages |
-| Chat | `POST /api/conversations/{conversationId}/messages` | HTTP fallback send (idempotent via `clientMsgId`) |
+| Chat | `POST /api/conversations/{conversationId}/messages` | Send text/media/reply/`@mention` message (idempotent via `clientMsgId`) |
+| Chat | `POST /api/conversations/{conversationId}/messages/{msgId}/recall` | Recall message (within 2 min or by group owner/admin) |
+| Chat | `POST /api/conversations/forward` | Single or merged forward messages |
+| Chat | `GET /api/conversations/{conversationId}/messages/{seq}/readers` | Group/direct read & unread reader list |
+| Chat | `GET /api/conversations/{conversationId}/read-state` | Per-member read cursors |
 | Chat | `POST /api/conversations/{conversationId}/read` | Update read cursor |
+| Media | `POST /api/media/presign` | Presign upload URL (object storage or HMAC direct-upload) |
+| Media | `PUT /api/media/direct-upload/{mediaId}` | Signed direct upload endpoint (`firestore`/`local`/`memory`) |
+| Media | `POST /api/media/{mediaId}/complete` | Finalize upload & generate image thumbnail |
+| Media | `GET /api/media/{mediaId}` / `GET /api/media/{mediaId}/meta` | Download (supports `Range` 206, `ETag`) / metadata |
 | Push | `POST /api/push/devices` | Register/re-bind FCM or APNs device token |
 | Push | `POST /api/push/devices/unregister` | Remove device token on logout |
 | Push | `GET /api/push/settings` | Get synced push preferences & channel readiness |
 | Push | `PUT /api/push/settings` | Update `enabled`, `showPreview`, `sound`, `friendRequest`, `mutedConversationIds` |
 | Push | `PUT /api/push/conversations/{conversationId}/mute` | Toggle per-conversation mute |
 | Push | `POST /api/push/test` | Send test notification to registered devices |
-| Groups | `/api/groups/**` | Group management scaffold (full group chat planned in P2) |
 
 ### WebSocket (`/api/ws`)
 
 Authenticated on handshake with `Authorization: Bearer <accessToken>`. JSON frame format: `{ "type": "...", "requestId": "...", "payload": ... }`.
 
-- Client → Server: `PING`, `SEND_MESSAGE`, `READ_RECEIPT`
-- Server → Client: `CONNECTED`, `PONG`, `MESSAGE_ACK`, `NEW_MESSAGE`, `READ_RECEIPT`, `FRIEND_REQUEST`, `FRIEND_ACCEPTED`, `ERROR`
+- Client → Server: `PING`, `SEND_MESSAGE`, `READ_RECEIPT`, `TYPING`, `RECALL_MESSAGE`
+- Server → Client: `CONNECTED`, `PONG`, `MESSAGE_ACK`, `NEW_MESSAGE`, `MESSAGE_RECALLED`, `READ_RECEIPT`, `TYPING`, `FRIEND_REQUEST`, `FRIEND_ACCEPTED`, `GROUP_UPDATED`, `GROUP_JOIN_REQUEST`, `GROUP_MEMBER_REMOVED`, `GROUP_DISMISSED`, `ERROR`
 
-## Push Notification Configuration
+## Media Storage & Push Configuration
 
 | Environment Variable | Default | Purpose |
 | --- | --- | --- |
+| `YOUCHAT_MEDIA_STORAGE_TYPE` | `firestore` | Pluggable media blob store (`firestore` / `s3` / `local` / `memory`) |
+| `YOUCHAT_MEDIA_SIGNING_SECRET` | *(derived from RSA pubkey)* | HMAC-SHA256 secret for signed upload/download URLs |
+| `YOUCHAT_S3_ENDPOINT` | *(empty)* | S3 / Cloudflare R2 / MinIO endpoint URL |
+| `YOUCHAT_S3_REGION` | `us-east-1` | S3 signing region (`auto` for R2) |
+| `YOUCHAT_S3_BUCKET` | *(empty)* | Target object storage bucket |
+| `YOUCHAT_S3_ACCESS_KEY` / `YOUCHAT_S3_SECRET_KEY` | *(empty)* | S3 SigV4 credentials |
+| `YOUCHAT_CHAT_RECALL_WINDOW_MS` | `120000` | Self-recall time window (ms) |
 | `YOUCHAT_PUSH_FCM_ENABLED` | `true` | Enable Android FCM sender |
 | `YOUCHAT_PUSH_FCM_PROJECT_ID` | `${GCP_PROJECT_ID}` (`calm-spanner-d61wv`) | Firebase project ID for FCM HTTP v1 |
 | `YOUCHAT_PUSH_APNS_ENABLED` | `true` | Enable iOS direct APNs sender |
@@ -86,14 +119,14 @@ Authenticated on handshake with `Authorization: Bearer <accessToken>`. JSON fram
 
 ```bash
 mvn -B -DskipTests package
-YOUCHAT_STORAGE_TYPE=memory YOUCHAT_CACHE_TYPE=memory PORT=8080 java -jar target/youchat-server.jar
+YOUCHAT_STORAGE_TYPE=memory YOUCHAT_CACHE_TYPE=memory YOUCHAT_MEDIA_STORAGE_TYPE=memory PORT=8080 java -jar target/youchat-server.jar
 ```
 
 Verify with `curl http://127.0.0.1:8080/api/health`.
 
 ### MySQL + Redis Profile
 
-Initialize tables with [`src/main/resources/db/schema.sql`](src/main/resources/db/schema.sql) (also auto-creates `push_device` and `push_settings` at startup), then run with `SPRING_PROFILES_ACTIVE=mysql` and `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD`.
+Initialize tables with [`src/main/resources/db/schema.sql`](src/main/resources/db/schema.sql) (also auto-creates `push_device`, `push_settings`, `group_member`, `group_join_request`, and `media_object` at startup), then run with `SPRING_PROFILES_ACTIVE=mysql` and `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD`.
 
 ## Deploying to Cloud Run (Starter Tier)
 
@@ -105,7 +138,7 @@ CLOUDSDK_CORE_INTERACTIVE_UX_STYLE=OFF gcloud alpha run deploy youchat-server \
   --source . --no-build --base-image=java21 --run-upload \
   --region=us-west2 --allow-unauthenticated \
   --max=1 --no-cpu-boost \
-  --set-env-vars="YOUCHAT_STORAGE_TYPE=firestore,YOUCHAT_CACHE_TYPE=memory,GCP_PROJECT_ID=calm-spanner-d61wv,FIRESTORE_DATABASE_ID=youchat-db,YOUCHAT_PUSH_FCM_PROJECT_ID=calm-spanner-d61wv" \
+  --set-env-vars="YOUCHAT_STORAGE_TYPE=firestore,YOUCHAT_CACHE_TYPE=memory,YOUCHAT_MEDIA_STORAGE_TYPE=firestore,GCP_PROJECT_ID=calm-spanner-d61wv,FIRESTORE_DATABASE_ID=youchat-db,YOUCHAT_PUSH_FCM_PROJECT_ID=calm-spanner-d61wv" \
   --labels=managed-by=antigravity --quiet
 ```
 

@@ -23,11 +23,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Repository;
 
 @Repository
-@ConditionalOnProperty(
-   name = {"youchat.storage.type"},
-   havingValue = "firestore",
-   matchIfMissing = true
-)
+@ConditionalOnProperty(name = {"youchat.storage.type"}, havingValue = "firestore", matchIfMissing = true)
 public class FirestoreUserRepository implements UserRepository {
    static final String COLLECTION = "users";
    private final Firestore firestore;
@@ -40,8 +36,8 @@ public class FirestoreUserRepository implements UserRepository {
    public Optional<User> findByUid(String uid) {
       if (uid != null && !uid.isBlank()) {
          try {
-            DocumentSnapshot doc = this.firestore.collection("users").document(uid).get().get();
-            return doc.exists() ? Optional.of(this.toUser(doc.getData())) : Optional.empty();
+            DocumentSnapshot doc = this.firestore.collection(COLLECTION).document(uid).get().get();
+            return doc.exists() && doc.getData() != null ? Optional.of(this.toUser(doc.getData())) : Optional.empty();
          } catch (ExecutionException | InterruptedException var3) {
             throw this.firestoreError("findByUid", var3);
          }
@@ -54,9 +50,8 @@ public class FirestoreUserRepository implements UserRepository {
    public Optional<User> findByEmail(String email) {
       if (email != null && !email.isBlank()) {
          String normalized = email.trim().toLowerCase(Locale.ROOT);
-
          try {
-            List<QueryDocumentSnapshot> docs = this.firestore.collection("users").whereEqualTo("emailLower", normalized).limit(1).get().get().getDocuments();
+            List<QueryDocumentSnapshot> docs = this.firestore.collection(COLLECTION).whereEqualTo("emailLower", normalized).limit(1).get().get().getDocuments();
             return docs.isEmpty() ? Optional.empty() : Optional.of(this.toUser(docs.get(0).getData()));
          } catch (ExecutionException | InterruptedException var4) {
             throw this.firestoreError("findByEmail", var4);
@@ -69,7 +64,7 @@ public class FirestoreUserRepository implements UserRepository {
    @Override
    public User save(User user) {
       try {
-         this.firestore.collection("users").document(user.getUid()).set(this.toMap(user)).get();
+         this.firestore.collection(COLLECTION).document(user.getUid()).set(this.toMap(user)).get();
          return user;
       } catch (ExecutionException | InterruptedException var3) {
          throw this.firestoreError("save", var3);
@@ -100,14 +95,12 @@ public class FirestoreUserRepository implements UserRepository {
                }
             });
          }
-
          if (matches.size() < limit) {
             try {
-               for (QueryDocumentSnapshot doc : this.firestore.collection("users").limit(200).get().get().getDocuments()) {
+               for (QueryDocumentSnapshot doc : this.firestore.collection(COLLECTION).limit(200).get().get().getDocuments()) {
                   if (matches.size() >= limit) {
                      break;
                   }
-
                   User u = this.toUser(doc.getData());
                   if (!seen.contains(u.getUid())) {
                      boolean matchUid = u.getUid() != null && u.getUid().toLowerCase(Locale.ROOT).contains(lower);
@@ -123,7 +116,6 @@ public class FirestoreUserRepository implements UserRepository {
                throw this.firestoreError("search", var14);
             }
          }
-
          return matches;
       } else {
          return List.of();
@@ -133,13 +125,11 @@ public class FirestoreUserRepository implements UserRepository {
    @Override
    public List<User> findAll() {
       try {
-         List<QueryDocumentSnapshot> docs = this.firestore.collection("users").get().get().getDocuments();
+         List<QueryDocumentSnapshot> docs = this.firestore.collection(COLLECTION).get().get().getDocuments();
          List<User> list = new ArrayList<>(docs.size());
-
          for (QueryDocumentSnapshot doc : docs) {
             list.add(this.toUser(doc.getData()));
          }
-
          return list;
       } catch (ExecutionException | InterruptedException var5) {
          throw this.firestoreError("findAll", var5);
@@ -162,6 +152,8 @@ public class FirestoreUserRepository implements UserRepository {
       map.put("lastLogoutTime", user.getLastLogoutTime());
       map.put("areaName", user.getAreaName());
       map.put("areaCode", user.getAreaCode());
+      map.put("avatarUrl", user.getAvatarUrl());
+      map.put("avatarMediaId", user.getAvatarMediaId());
       return map;
    }
 
@@ -184,6 +176,8 @@ public class FirestoreUserRepository implements UserRepository {
          .lastLogoutTime(lastLogout instanceof Number n ? n.longValue() : null)
          .areaName(FirestoreSupport.getString(data, "areaName"))
          .areaCode(FirestoreSupport.getString(data, "areaCode"))
+         .avatarUrl(FirestoreSupport.getString(data, "avatarUrl"))
+         .avatarMediaId(FirestoreSupport.getString(data, "avatarMediaId"))
          .build();
    }
 
@@ -191,7 +185,6 @@ public class FirestoreUserRepository implements UserRepository {
       if (e instanceof InterruptedException) {
          Thread.currentThread().interrupt();
       }
-
       return new BusinessException(HttpStatus.INTERNAL_SERVER_ERROR, "Firestore error during " + op, e);
    }
 }

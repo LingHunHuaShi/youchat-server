@@ -9,6 +9,9 @@ import com.zzh.youchatbackend.module.common.entity.vo.ChangePasswordRequest;
 import com.zzh.youchatbackend.module.common.entity.vo.UpdateProfileRequest;
 import com.zzh.youchatbackend.module.common.entity.vo.UserVO;
 import com.zzh.youchatbackend.module.common.service.UserService;
+import com.zzh.youchatbackend.module.media.controller.MediaController;
+import com.zzh.youchatbackend.module.media.entity.vo.UpdateAvatarRequest;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.util.List;
 import org.springframework.http.ResponseEntity;
@@ -32,9 +35,7 @@ public class UserController {
    }
 
    @GetMapping
-   @AuthFilter(
-      checkAdmin = true
-   )
+   @AuthFilter(checkAdmin = true)
    public ResponseEntity<ResponseVO<Page<UserVO>>> queryUser(
       @RequestParam(required = false) String uid,
       @RequestParam(required = false) String email,
@@ -62,6 +63,17 @@ public class UserController {
    @AuthFilter
    public ResponseEntity<ResponseVO<UserVO>> updateProfile(@Valid @RequestBody UpdateProfileRequest request) {
       return ResponseEntity.ok(ResponseVO.success(this.userService.updateProfile(AuthContext.requireUid(), request)));
+   }
+
+   @PutMapping({"/me/avatar"})
+   @AuthFilter
+   public ResponseEntity<ResponseVO<UserVO>> updateAvatar(
+      @Valid @RequestBody UpdateAvatarRequest request, HttpServletRequest httpRequest
+   ) {
+      String baseUrl = MediaController.resolveApiBaseUrl(httpRequest);
+      return ResponseEntity.ok(ResponseVO.success(
+         this.userService.updateAvatar(AuthContext.requireUid(), request.getMediaId(), request.getAvatarUrl(), baseUrl)
+      ));
    }
 
    @PutMapping({"/me/password"})

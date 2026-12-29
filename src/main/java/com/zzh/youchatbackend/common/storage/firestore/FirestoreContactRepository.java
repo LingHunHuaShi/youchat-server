@@ -19,11 +19,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Repository;
 
 @Repository
-@ConditionalOnProperty(
-   name = {"youchat.storage.type"},
-   havingValue = "firestore",
-   matchIfMissing = true
-)
+@ConditionalOnProperty(name = {"youchat.storage.type"}, havingValue = "firestore", matchIfMissing = true)
 public class FirestoreContactRepository implements ContactRepository {
    static final String COLLECTION = "contacts";
    private final Firestore firestore;
@@ -39,8 +35,8 @@ public class FirestoreContactRepository implements ContactRepository {
    @Override
    public Optional<Contact> find(String uid, String contactId) {
       try {
-         DocumentSnapshot doc = this.firestore.collection("contacts").document(this.docId(uid, contactId)).get().get();
-         return doc.exists() ? Optional.of(this.toContact(doc.getData())) : Optional.empty();
+         DocumentSnapshot doc = this.firestore.collection(COLLECTION).document(this.docId(uid, contactId)).get().get();
+         return doc.exists() && doc.getData() != null ? Optional.of(this.toContact(doc.getData())) : Optional.empty();
       } catch (ExecutionException | InterruptedException var4) {
          throw this.error("find", var4);
       }
@@ -49,13 +45,11 @@ public class FirestoreContactRepository implements ContactRepository {
    @Override
    public List<Contact> listByUid(String uid) {
       try {
-         List<QueryDocumentSnapshot> docs = this.firestore.collection("contacts").whereEqualTo("uid", uid).get().get().getDocuments();
+         List<QueryDocumentSnapshot> docs = this.firestore.collection(COLLECTION).whereEqualTo("uid", uid).get().get().getDocuments();
          List<Contact> list = new ArrayList<>(docs.size());
-
          for (QueryDocumentSnapshot doc : docs) {
             list.add(this.toContact(doc.getData()));
          }
-
          return list;
       } catch (ExecutionException | InterruptedException var6) {
          throw this.error("listByUid", var6);
@@ -72,7 +66,9 @@ public class FirestoreContactRepository implements ContactRepository {
          map.put("status", (contact.getStatus() == null ? ContactStatusEnum.NORMAL : contact.getStatus()).name());
          map.put("createTime", FirestoreSupport.toEpochMillis(contact.getCreateTime()));
          map.put("updateTime", FirestoreSupport.toEpochMillis(contact.getUpdateTime()));
-         this.firestore.collection("contacts").document(this.docId(contact.getUid(), contact.getContactId())).set(map).get();
+         map.put("remark", contact.getRemark());
+         map.put("groupName", contact.getGroupName());
+         this.firestore.collection(COLLECTION).document(this.docId(contact.getUid(), contact.getContactId())).set(map).get();
          return contact;
       } catch (ExecutionException | InterruptedException var3) {
          throw this.error("upsert", var3);
@@ -82,7 +78,7 @@ public class FirestoreContactRepository implements ContactRepository {
    @Override
    public void delete(String uid, String contactId) {
       try {
-         this.firestore.collection("contacts").document(this.docId(uid, contactId)).delete().get();
+         this.firestore.collection(COLLECTION).document(this.docId(uid, contactId)).delete().get();
       } catch (ExecutionException | InterruptedException var4) {
          throw this.error("delete", var4);
       }
@@ -98,6 +94,8 @@ public class FirestoreContactRepository implements ContactRepository {
          .status(st == null ? ContactStatusEnum.NORMAL : ContactStatusEnum.valueOf(st))
          .createTime(FirestoreSupport.fromEpochMillis(data.get("createTime")))
          .updateTime(FirestoreSupport.fromEpochMillis(data.get("updateTime")))
+         .remark(FirestoreSupport.getString(data, "remark"))
+         .groupName(FirestoreSupport.getString(data, "groupName"))
          .build();
    }
 
@@ -105,7 +103,6 @@ public class FirestoreContactRepository implements ContactRepository {
       if (e instanceof InterruptedException) {
          Thread.currentThread().interrupt();
       }
-
       return new BusinessException(HttpStatus.INTERNAL_SERVER_ERROR, "Firestore error during contact " + op, e);
    }
 }
