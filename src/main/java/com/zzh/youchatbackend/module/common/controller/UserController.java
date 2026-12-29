@@ -2,45 +2,72 @@ package com.zzh.youchatbackend.module.common.controller;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.zzh.youchatbackend.common.annotation.AuthFilter;
-import com.zzh.youchatbackend.common.entity.po.User;
 import com.zzh.youchatbackend.common.entity.query.UserQuery;
 import com.zzh.youchatbackend.common.entity.vo.ResponseVO;
+import com.zzh.youchatbackend.common.token.AuthContext;
+import com.zzh.youchatbackend.module.common.entity.vo.ChangePasswordRequest;
+import com.zzh.youchatbackend.module.common.entity.vo.UpdateProfileRequest;
 import com.zzh.youchatbackend.module.common.entity.vo.UserVO;
 import com.zzh.youchatbackend.module.common.service.UserService;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.http.HttpStatus;
+import jakarta.validation.Valid;
+import java.util.List;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping(value = "/users")
+@RequestMapping({"/users"})
 @Validated
 public class UserController {
-    public static final Logger logger = LoggerFactory.getLogger(UserController.class);
-    private final UserService userService;
+   private final UserService userService;
 
-    @Autowired
-    public UserController(UserService userService) {
-        this.userService = userService;
-    }
+   public UserController(UserService userService) {
+      this.userService = userService;
+   }
 
-    @GetMapping
-    @AuthFilter(checkAdmin = true)
-    public ResponseEntity<ResponseVO<Page<User>>> queryUser(@RequestBody UserQuery userQuery,
-                                                            @RequestParam(defaultValue = "0") Integer pageNum,
-                                                            @RequestParam(defaultValue = "10") Integer pageSize) {
+   @GetMapping
+   @AuthFilter(
+      checkAdmin = true
+   )
+   public ResponseEntity<ResponseVO<Page<UserVO>>> queryUser(
+      @RequestParam(required = false) String uid,
+      @RequestParam(required = false) String email,
+      @RequestParam(required = false) String nickName,
+      @RequestParam(defaultValue = "1") Integer pageNum,
+      @RequestParam(defaultValue = "10") Integer pageSize
+   ) {
+      UserQuery query = UserQuery.builder().uid(uid).emailFuzzy(email).nickNameFuzzy(nickName).build();
+      return ResponseEntity.ok(ResponseVO.success(this.userService.getPagedUserList(query, pageNum, pageSize)));
+   }
 
-        Page<User> pagedUserList = userService.getPagedUserList(userQuery, pageNum, pageSize);
-        return new ResponseEntity<>(ResponseVO.success(pagedUserList), HttpStatus.OK);
-    }
+   @GetMapping({"/search"})
+   @AuthFilter
+   public ResponseEntity<ResponseVO<List<UserVO>>> searchUsers(@RequestParam("keyword") String keyword, @RequestParam(defaultValue = "20") int limit) {
+      return ResponseEntity.ok(ResponseVO.success(this.userService.searchUsers(keyword, limit)));
+   }
 
-    @GetMapping("/{uid}")
-    @AuthFilter
-    public ResponseEntity<ResponseVO<UserVO>> queryUserVOByUid(@PathVariable("uid") String uid) {
-        UserVO userVO = userService.getUserVOByUid(uid);
-        return new ResponseEntity<>(ResponseVO.success(userVO), HttpStatus.OK);
-    }
+   @GetMapping({"/{uid}"})
+   @AuthFilter
+   public ResponseEntity<ResponseVO<UserVO>> queryUserVOByUid(@PathVariable("uid") String uid) {
+      return ResponseEntity.ok(ResponseVO.success(this.userService.getUserVOByUid(uid)));
+   }
+
+   @PutMapping({"/me"})
+   @AuthFilter
+   public ResponseEntity<ResponseVO<UserVO>> updateProfile(@Valid @RequestBody UpdateProfileRequest request) {
+      return ResponseEntity.ok(ResponseVO.success(this.userService.updateProfile(AuthContext.requireUid(), request)));
+   }
+
+   @PutMapping({"/me/password"})
+   @AuthFilter
+   public ResponseEntity<ResponseVO<String>> changePassword(@Valid @RequestBody ChangePasswordRequest request) {
+      this.userService.changePassword(AuthContext.requireUid(), request);
+      return ResponseEntity.ok(ResponseVO.success("Password updated"));
+   }
 }

@@ -1,232 +1,178 @@
 package com.zzh.youchatbackend.module.chat.service.impl;
 
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.zzh.youchatbackend.common.entity.enums.GroupStatsEnum;
 import com.zzh.youchatbackend.common.entity.enums.PrivacyLevelEnum;
 import com.zzh.youchatbackend.common.entity.po.Group;
 import com.zzh.youchatbackend.common.entity.query.GroupQuery;
 import com.zzh.youchatbackend.common.exception.BusinessException;
-import com.zzh.youchatbackend.common.mapper.GroupMapper;
-import com.zzh.youchatbackend.common.token.JwtTokenUtils;
+import com.zzh.youchatbackend.common.storage.ContactRepository;
+import com.zzh.youchatbackend.common.storage.GroupRepository;
 import com.zzh.youchatbackend.module.chat.entity.enums.ContactStatusEnum;
 import com.zzh.youchatbackend.module.chat.entity.enums.UserContactEnum;
 import com.zzh.youchatbackend.module.chat.entity.po.Contact;
 import com.zzh.youchatbackend.module.chat.entity.vo.GroupVO;
-import com.zzh.youchatbackend.module.chat.mapper.ContactMapper;
 import com.zzh.youchatbackend.module.chat.service.GroupService;
 import com.zzh.youchatbackend.module.utils.StringUtils;
-import org.jose4j.jwt.JwtClaims;
-import org.jose4j.jwt.MalformedClaimException;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.core.env.Environment;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-import org.springframework.validation.annotation.Validated;
-import org.springframework.web.multipart.MultipartFile;
-
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.time.LocalDateTime;
 import java.util.List;
+import org.springframework.core.env.Environment;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.web.multipart.MultipartFile;
 
 @Service
-@Validated
 public class GroupServiceImpl implements GroupService {
-    GroupMapper groupMapper;
-    Environment environment;
-    StringUtils stringUtils;
-    ContactMapper contactMapper;
-    JwtTokenUtils jwtTokenUtils;
+   private final GroupRepository groupRepository;
+   private final ContactRepository contactRepository;
+   private final Environment environment;
+   private final StringUtils stringUtils;
 
-    @Autowired
-    public GroupServiceImpl(GroupMapper groupMapper, Environment environment, StringUtils stringUtils, ContactMapper contactMapper, JwtTokenUtils jwtTokenUtils) {
-        this.groupMapper = groupMapper;
-        this.environment = environment;
-        this.stringUtils = stringUtils;
-        this.contactMapper = contactMapper;
-        this.jwtTokenUtils = jwtTokenUtils;
-    }
+   public GroupServiceImpl(GroupRepository groupRepository, ContactRepository contactRepository, Environment environment, StringUtils stringUtils) {
+      this.groupRepository = groupRepository;
+      this.contactRepository = contactRepository;
+      this.environment = environment;
+      this.stringUtils = stringUtils;
+   }
 
-    private LambdaQueryWrapper<Group> buildQueryWrapper(GroupQuery groupQuery) {
-        LambdaQueryWrapper<Group> queryWrapper = new LambdaQueryWrapper<>();
-        if (groupQuery == null) {
-            return queryWrapper;
-        }
-        if (groupQuery.getGroupName() != null) {
-            queryWrapper.eq(Group::getGroupName, groupQuery.getGroupName());
-        }
-        if (groupQuery.getGid() != null) {
-            queryWrapper.eq(Group::getGid, groupQuery.getGid());
-        }
-        if (groupQuery.getOwnerUid() != null) {
-            queryWrapper.eq(Group::getOwnerUid, groupQuery.getOwnerUid());
-        }
-        return queryWrapper;
-    }
+   private void updateGroupAvatar(String groupId, MultipartFile avatarFile, MultipartFile avatarCover) {
+      String avatarFolderPath = this.environment.getProperty("project.folder", "/tmp/youchat")
+         + this.environment.getProperty("file.avatar.path", "/file/avatar/");
+      File avatarFolder = new File(avatarFolderPath);
+      if (!avatarFolder.exists() && !avatarFolder.mkdirs()) {
+         throw new BusinessException(HttpStatus.INTERNAL_SERVER_ERROR, "Failed to create avatar folder");
+      } else {
+         String avatarFilePath = avatarFolderPath + groupId + this.environment.getProperty("file.avatar.fileExtension", ".png");
+         String avatarCoverPath = avatarFolderPath + groupId + this.environment.getProperty("file.avatar.coverExtension", "_cover.png");
 
-    private void updateGroupAvatar(String groupId, MultipartFile avatarFile, MultipartFile avatarCover) throws BusinessException {
-        String avatarFolderPath = environment.getProperty("project.folder") + environment.getProperty("file.avatar.path");
-        File avatarFolder = new File(avatarFolderPath);
-        if (!avatarFolder.exists()) {
-            boolean folderMakeRes = avatarFolder.mkdirs();
-            if (!folderMakeRes) {
-                throw new BusinessException("Failed to create folder.");
-            }
-        }
-        String avatarFilePath = avatarFolderPath + groupId + environment.getProperty("file.avatar.fileExtension");
-        String avatarCoverPath = avatarFolderPath + groupId + environment.getProperty("file.avatar.coverExtension");
-        try {
+         try {
             avatarFile.transferTo(new File(avatarFilePath));
             avatarCover.transferTo(new File(avatarCoverPath));
-        } catch (IOException e) {
-            throw new BusinessException("Failed to copy avatar file.");
-        }
-    }
+         } catch (IOException var9) {
+            throw new BusinessException(HttpStatus.INTERNAL_SERVER_ERROR, "Failed to save avatar file", var9);
+         }
+      }
+   }
 
-    @Override
-    public List<Group> getGroupList(GroupQuery groupQuery, String token) {
-        LambdaQueryWrapper<Group> queryWrapper = buildQueryWrapper(groupQuery);
-        return groupMapper.selectList(queryWrapper);
-    }
+   @Override
+   public List<Group> getGroupList(GroupQuery groupQuery) {
+      return this.groupRepository.findList(groupQuery);
+   }
 
-    @Override
-    public Page<Group> getPagedGroupList(GroupQuery groupQuery, Integer pageNum, Integer pageSize) {
-        LambdaQueryWrapper<Group> queryWrapper = buildQueryWrapper(groupQuery);
-        return groupMapper.selectPage(new Page<>(pageNum, pageSize), queryWrapper);
-    }
+   @Override
+   public Page<Group> getPagedGroupList(GroupQuery groupQuery, Integer pageNum, Integer pageSize) {
+      int safePage = pageNum != null && pageNum >= 1 ? pageNum : 1;
+      int safeSize = pageSize != null && pageSize >= 1 ? Math.min(pageSize, 100) : 10;
+      List<Group> all = this.groupRepository.findList(groupQuery);
+      int start = Math.min((safePage - 1) * safeSize, all.size());
+      int end = Math.min(start + safeSize, all.size());
+      Page<Group> page = new Page<>((long)safePage, (long)safeSize, (long)all.size());
+      page.setRecords(all.subList(start, end));
+      return page;
+   }
 
-    @Override
-    @Transactional(rollbackFor = Exception.class)
-    public Group createGroup(GroupVO groupVO) {
-        GroupQuery groupQuery = GroupQuery.builder()
-                .ownerUid(groupVO.getOwnerUid())
-                .build();
+   @Override
+   public Group createGroup(GroupVO groupVO, String callerUid) {
+      if (groupVO.getGroupName() != null && !groupVO.getGroupName().isBlank()) {
+         int maxGroups = Integer.parseInt(this.environment.getProperty("group.maxGroupPerUser", "10"));
+         if (this.groupRepository.findByOwnerUid(callerUid).size() >= maxGroups) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "Group count reached limit");
+         } else {
+            LocalDateTime now = LocalDateTime.now();
+            Group group = Group.builder()
+               .groupName(groupVO.getGroupName().trim())
+               .ownerUid(callerUid)
+               .gid(this.stringUtils.getRandomGid())
+               .privacyLevel(groupVO.getPrivacyLevel() == null ? PrivacyLevelEnum.LEVEL_1 : groupVO.getPrivacyLevel())
+               .groupStats(GroupStatsEnum.NORMAL)
+               .createTime(now)
+               .updateTime(now)
+               .groupNotice(groupVO.getGroupNotice() != null ? groupVO.getGroupNotice() : this.environment.getProperty("group.defaultNotice", ""))
+               .build();
+            this.groupRepository.save(group);
+            Contact contact = Contact.builder()
+               .uid(callerUid)
+               .contactId(group.getGid())
+               .contactType(UserContactEnum.GROUP)
+               .status(ContactStatusEnum.NORMAL)
+               .createTime(now)
+               .updateTime(now)
+               .build();
+            this.contactRepository.upsert(contact);
+            if (groupVO.getAvatarCover() != null && groupVO.getAvatarFile() != null) {
+               this.updateGroupAvatar(group.getGid(), groupVO.getAvatarFile(), groupVO.getAvatarCover());
+            }
 
-        List<Group> userGroupList = groupMapper.selectList(buildQueryWrapper(groupQuery));
-        if (userGroupList.size() > Integer.parseInt(environment.getProperty("group.maxGroupPerUser"))) {
-            throw new BusinessException("Group number of user reached limit.");
-        }
+            return group;
+         }
+      } else {
+         throw new BusinessException(HttpStatus.BAD_REQUEST, "Group name cannot be empty");
+      }
+   }
 
-        Group group = Group.builder()
-                .groupName(groupVO.getGroupName())
-                .ownerUid(groupVO.getOwnerUid())
-                .gid(stringUtils.getRandomGid())
-                .privacyLevel(PrivacyLevelEnum.LEVEL_1)
-                .groupStats(GroupStatsEnum.NORMAL)
-                .createTime(LocalDateTime.now())
-                .updateTime(LocalDateTime.now())
-                .groupNotice(environment.getProperty("group.defaultNotice"))
-                .build();
+   @Override
+   public Group updateGroup(GroupVO groupVO, String callerUid) {
+      if (groupVO.getGid() != null && !groupVO.getGid().isBlank()) {
+         Group existing = this.groupRepository.findByGid(groupVO.getGid()).orElseThrow(() -> new BusinessException(HttpStatus.NOT_FOUND, "Group not found"));
+         if (!callerUid.equals(existing.getOwnerUid())) {
+            throw new BusinessException(HttpStatus.FORBIDDEN, "You are not the owner of this group");
+         } else {
+            if (groupVO.getGroupName() != null && !groupVO.getGroupName().isBlank()) {
+               existing.setGroupName(groupVO.getGroupName().trim());
+            }
 
-        // 添加新增的群组到表中
-        groupMapper.insert(group);
+            if (groupVO.getGroupNotice() != null) {
+               existing.setGroupNotice(groupVO.getGroupNotice());
+            }
 
-        //将该群组增加到创建者的通讯录
-        Contact contact = Contact.builder()
-                .uid(group.getOwnerUid())
-                .contactId(group.getGid())
-                .contactType(UserContactEnum.GROUP)
-                .status(ContactStatusEnum.NORMAL)
-                .createTime(LocalDateTime.now())
-                .updateTime(LocalDateTime.now())
-                .build();
-        contactMapper.insert(contact);
+            if (groupVO.getPrivacyLevel() != null) {
+               existing.setPrivacyLevel(groupVO.getPrivacyLevel());
+            }
 
-        // 添加头像
-        if (groupVO.getAvatarCover() != null && groupVO.getAvatarFile() != null) {
-            updateGroupAvatar(group.getGid(), groupVO.getAvatarFile(), groupVO.getAvatarCover());
-        }
+            existing.setUpdateTime(LocalDateTime.now());
+            this.groupRepository.update(existing);
+            if (groupVO.getAvatarCover() != null && groupVO.getAvatarFile() != null) {
+               this.updateGroupAvatar(existing.getGid(), groupVO.getAvatarFile(), groupVO.getAvatarCover());
+            }
 
-        // TODO 创建会话
-        // TODO 发送欢迎消息
+            return existing;
+         }
+      } else {
+         throw new BusinessException(HttpStatus.BAD_REQUEST, "Group id is required");
+      }
+   }
 
-        return group;
-    }
+   @Override
+   public void deleteGroup(String groupId, String callerUid) {
+      Group existing = this.groupRepository.findByGid(groupId).orElseThrow(() -> new BusinessException(HttpStatus.NOT_FOUND, "Group not found"));
+      if (!callerUid.equals(existing.getOwnerUid())) {
+         throw new BusinessException(HttpStatus.FORBIDDEN, "You are not the owner of this group");
+      } else {
+         this.groupRepository.deleteByGid(groupId);
+      }
+   }
 
-    @Override
-    @Transactional(rollbackFor = Exception.class)
-    public Group updateGroup(GroupVO groupVO, String token) {
-        // 验证 TOKEN 合法性，获取 Token uid
-        JwtClaims claims = jwtTokenUtils.verifyToken(token);
-        String tokenUid;
-        try {
-            tokenUid = claims.getSubject();
-        } catch (MalformedClaimException e) {
-            throw new BusinessException("Token invalid.");
-        }
-
-        // 验证 uid 和 ownerUid 是否相同
-        String groupOwnerUid = groupMapper.selectById(groupVO.getGid()).getOwnerUid();
-        if (!tokenUid.equals(groupOwnerUid)) {
-            throw new BusinessException("You are not the owner of this group.");
-        }
-        // 更新 group 数据库
-        groupMapper.updateById(groupVO);
-
-        // 更新 group 头像
-        if (groupVO.getAvatarCover() != null && groupVO.getAvatarFile() != null) {
-            updateGroupAvatar(groupVO.getGid(), groupVO.getAvatarFile(), groupVO.getAvatarCover());
-        }
-
-        // TODO 如果更新昵称则发送 WS 消息
-        return groupVO;
-    }
-
-    @Override
-    public void deleteGroup(String groupId, String token) {
-        // 验证 TOKEN 合法性，获取 Token uid
-        JwtClaims claims = jwtTokenUtils.verifyToken(token);
-        String tokenUid;
-        try {
-            tokenUid = claims.getSubject();
-        } catch (MalformedClaimException e) {
-            throw new BusinessException("Token invalid.");
-        }
-
-        // 验证 uid 和 ownerUid 是否相同
-        String groupOwnerUid = groupMapper.selectById(groupId).getOwnerUid();
-        if (!tokenUid.equals(groupOwnerUid)) {
-            throw new BusinessException("You are not the owner of this group.");
-        }
-
-        groupMapper.deleteById(groupId);
-    }
-
-    @Override
-    public byte[] getGroupCover(String groupId, String token, boolean isAvatar) {
-        // 验证 TOKEN 合法性，获取 Token uid
-        JwtClaims claims = jwtTokenUtils.verifyToken(token);
-        String tokenUid;
-        try {
-            tokenUid = claims.getSubject();
-        } catch (MalformedClaimException e) {
-            throw new BusinessException("Token invalid.");
-        }
-
-        // 验证 uid 对应的用户是否在 groupId 对应的群组中
-        LambdaQueryWrapper<Contact> lambdaQueryWrapper = new LambdaQueryWrapper<>();
-        lambdaQueryWrapper.eq(Contact::getUid, tokenUid);
-        lambdaQueryWrapper.eq(Contact::getContactId, groupId);
-        List<Contact> uidContactList = contactMapper.selectList(lambdaQueryWrapper);
-        if (uidContactList.isEmpty()) {
-            throw new BusinessException("You are member of this group.");
-        }
-
-        // 从服务器本地文件中获取头像文件
-        String avatarFolderPath = environment.getProperty("project.folder") + environment.getProperty("file.avatar.path");
-        String imagePath = isAvatar ? avatarFolderPath + groupId + ".png" : avatarFolderPath + groupId + "_cover.png";
-
-        File imageFile = new File(imagePath);
-        if (!imageFile.exists()) {
-            throw new BusinessException("Avatar file not found.");
-        }
-
-        try {
-            return Files.readAllBytes(imageFile.toPath());
-        } catch (IOException e) {
-            throw new BusinessException("Avatar file read error.");
-        }
-    }
+   @Override
+   public byte[] getGroupCover(String groupId, String callerUid, boolean isAvatar) {
+      if (this.contactRepository.find(callerUid, groupId).isEmpty()) {
+         throw new BusinessException(HttpStatus.FORBIDDEN, "You are not a member of this group");
+      } else {
+         String avatarFolderPath = this.environment.getProperty("project.folder", "/tmp/youchat")
+            + this.environment.getProperty("file.avatar.path", "/file/avatar/");
+         String imagePath = isAvatar ? avatarFolderPath + groupId + ".png" : avatarFolderPath + groupId + "_cover.png";
+         File imageFile = new File(imagePath);
+         if (!imageFile.exists()) {
+            throw new BusinessException(HttpStatus.NOT_FOUND, "Avatar file not found");
+         } else {
+            try {
+               return Files.readAllBytes(imageFile.toPath());
+            } catch (IOException var8) {
+               throw new BusinessException(HttpStatus.INTERNAL_SERVER_ERROR, "Avatar file read error", var8);
+            }
+         }
+      }
+   }
 }

@@ -9,39 +9,22 @@ import org.springframework.util.DigestUtils;
 
 @Component
 public class StringUtils {
+   Environment env;
 
-    Environment env;
+   @Autowired
+   public StringUtils(Environment env) {
+      this.env = env;
+   }
 
-    @Autowired
-    public StringUtils(Environment env) {
-        this.env = env;
-    }
+   public String getRandomUid() {
+      return UserContactEnum.USER.getPrefix() + RandomStringUtils.random(Integer.parseInt(this.env.getProperty("user.uidLength")) - 1, true, true);
+   }
 
+   public String getRandomGid() {
+      return UserContactEnum.GROUP.getPrefix() + RandomStringUtils.random(Integer.parseInt(this.env.getProperty("user.uidLength")) - 1, true, true);
+   }
 
-    /**
-     * spawn a random uid
-     * @return uid
-     */
-    public String getRandomUid() {
-        return UserContactEnum.USER.getPrefix() + RandomStringUtils.random(Integer.parseInt(env.getProperty("user.uidLength")) - 1, true, true);
-    }
-
-    /**
-     * spawn a random gid
-     */
-    public String getRandomGid() {
-        return UserContactEnum.GROUP.getPrefix() + RandomStringUtils.random(Integer.parseInt(env.getProperty("user.uidLength")) - 1, true, true);
-    }
-
-
-    /**
-     * MD5 encode string
-     * @param origin
-     * @return encoded string
-     */
-    public String MD5Encode(String origin) {
-        return origin == null ? "" : DigestUtils.md5DigestAsHex(origin.getBytes());
-    }
-
-
+   public String MD5Encode(String origin) {
+      return origin == null ? "" : DigestUtils.md5DigestAsHex(origin.getBytes());
+   }
 }

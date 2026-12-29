@@ -1,93 +1,129 @@
 package com.zzh.youchatbackend.module.common.service.impl;
 
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.zzh.youchatbackend.common.entity.po.User;
 import com.zzh.youchatbackend.common.entity.query.UserQuery;
-import com.zzh.youchatbackend.common.mapper.UserMapper;
+import com.zzh.youchatbackend.common.exception.BusinessException;
+import com.zzh.youchatbackend.common.storage.RefreshTokenRepository;
+import com.zzh.youchatbackend.common.storage.UserRepository;
+import com.zzh.youchatbackend.module.common.entity.vo.ChangePasswordRequest;
+import com.zzh.youchatbackend.module.common.entity.vo.UpdateProfileRequest;
 import com.zzh.youchatbackend.module.common.entity.vo.UserVO;
 import com.zzh.youchatbackend.module.common.service.UserService;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.stereotype.Service;
-
+import com.zzh.youchatbackend.module.ws.WebSocketSessionRegistry;
 import java.util.List;
+import java.util.Locale;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
 
 @Service
 public class UserServiceImpl implements UserService {
-    private final UserMapper userMapper;
-    public static final Logger logger = LoggerFactory.getLogger(UserServiceImpl.class);
+   private final UserRepository userRepository;
+   private final RefreshTokenRepository refreshTokenRepository;
+   private final PasswordEncoder passwordEncoder;
+   private final WebSocketSessionRegistry sessionRegistry;
 
-    @Autowired
-    public UserServiceImpl(UserMapper userMapper) {
-        this.userMapper = userMapper;
-    }
+   public UserServiceImpl(
+      UserRepository userRepository, RefreshTokenRepository refreshTokenRepository, PasswordEncoder passwordEncoder, WebSocketSessionRegistry sessionRegistry
+   ) {
+      this.userRepository = userRepository;
+      this.refreshTokenRepository = refreshTokenRepository;
+      this.passwordEncoder = passwordEncoder;
+      this.sessionRegistry = sessionRegistry;
+   }
 
-    private LambdaQueryWrapper<User> buildLambdaQueryWrapper(UserQuery userQuery) {
-        LambdaQueryWrapper<User> queryWrapper = new LambdaQueryWrapper<>();
-        if (userQuery.getUid() != null) {
-            queryWrapper.eq(User::getUid, userQuery.getUid());
-        }
-        if (userQuery.getUidFuzzy() != null) {
-            queryWrapper.like(User::getUid, userQuery.getUidFuzzy());
-        }
-        if (userQuery.getEmail() != null) {
-            queryWrapper.eq(User::getEmail, userQuery.getEmail());
-        }
-        if (userQuery.getEmailFuzzy() != null) {
-            queryWrapper.like(User::getEmail, userQuery.getEmailFuzzy());
-        }
-        if (userQuery.getNickName() != null) {
-            queryWrapper.eq(User::getNickName, userQuery.getNickName());
-        }
-        if (userQuery.getNickNameFuzzy() != null) {
-            queryWrapper.like(User::getNickName, userQuery.getNickNameFuzzy());
-        }
-        if (userQuery.getGender() != null) {
-            queryWrapper.eq(User::getGender, userQuery.getGender());
-        }
-        if (userQuery.getStatus() != null) {
-            queryWrapper.eq(User::getStatus, userQuery.getStatus());
-        }
-        if (userQuery.getPrivacyLevel() != null) {
-            queryWrapper.eq(User::getPrivacyLevel, userQuery.getPrivacyLevel());
-        }
-        if (userQuery.getCreateDate() != null) {
-            queryWrapper.apply("DATE(create_time) = {0}", userQuery.getCreateDate());
-        }
-        if (userQuery.getLastLoginDate() != null) {
-            queryWrapper.apply("DATE(last_login_time) = {0}", userQuery.getLastLoginDate());
-        }
-        return queryWrapper;
-    }
+   @Override
+   public Page<UserVO> getPagedUserList(UserQuery userQuery, Integer pageNum, Integer pageSize) {
+      int safePage = pageNum != null && pageNum >= 1 ? pageNum : 1;
+      int safeSize = pageSize != null && pageSize >= 1 ? Math.min(pageSize, 100) : 10;
+      List<User> filtered = this.getUserList(userQuery);
+      int start = Math.min((safePage - 1) * safeSize, filtered.size());
+      int end = Math.min(start + safeSize, filtered.size());
+      List<UserVO> records = filtered.subList(start, end).stream().map(u -> UserVO.of(u, this.sessionRegistry.isOnline(u.getUid()))).toList();
+      Page<UserVO> page = new Page<>((long)safePage, (long)safeSize, (long)filtered.size());
+      page.setRecords(records);
+      return page;
+   }
 
-    @Override
-    public Page<User> getPagedUserList(UserQuery userQuery, Integer pageNum, Integer pageSize) {
-        LambdaQueryWrapper<User> queryWrapper = buildLambdaQueryWrapper(userQuery);
+   @Override
+   public List<User> getUserList(UserQuery q) {
+      return this.userRepository
+         .findAll()
+         .stream()
+         .filter(u -> q == null || q.getUid() == null || q.getUid().equals(u.getUid()))
+         .filter(u -> q == null || q.getUidFuzzy() == null || this.contains(u.getUid(), q.getUidFuzzy()))
+         .filter(u -> q == null || q.getEmail() == null || q.getEmail().equalsIgnoreCase(u.getEmail()))
+         .filter(u -> q == null || q.getEmailFuzzy() == null || this.contains(u.getEmail(), q.getEmailFuzzy()))
+         .filter(u -> q == null || q.getNickName() == null || q.getNickName().equals(u.getNickName()))
+         .filter(u -> q == null || q.getNickNameFuzzy() == null || this.contains(u.getNickName(), q.getNickNameFuzzy()))
+         .filter(u -> q == null || q.getGender() == null || q.getGender() == u.getGender())
+         .filter(u -> q == null || q.getStatus() == null || q.getStatus() == u.getStatus())
+         .filter(u -> q == null || q.getPrivacyLevel() == null || q.getPrivacyLevel() == u.getPrivacyLevel())
+         .toList();
+   }
 
-        return userMapper.selectPage(new Page<>(pageNum, pageSize), queryWrapper);
-    }
+   @Override
+   public User getUser(UserQuery userQuery) {
+      return this.getUserList(userQuery).stream().findFirst().orElse(null);
+   }
 
-    @Override
-    public List<User> getUserList(UserQuery userQuery) {
-        LambdaQueryWrapper<User> queryWrapper = buildLambdaQueryWrapper(userQuery);
+   @Override
+   public UserVO getUserVOByUid(String uid) {
+      User user = this.userRepository.findByUid(uid).orElseThrow(() -> new BusinessException(HttpStatus.NOT_FOUND, "User not found"));
+      return UserVO.of(user, this.sessionRegistry.isOnline(uid));
+   }
 
-        return userMapper.selectList(queryWrapper);
-    }
+   @Override
+   public List<UserVO> searchUsers(String keyword, int limit) {
+      int safeLimit = Math.max(1, Math.min(limit, 50));
+      return this.userRepository.search(keyword, safeLimit).stream().map(u -> UserVO.of(u, this.sessionRegistry.isOnline(u.getUid()))).toList();
+   }
 
-    @Override
-    public User getUser(UserQuery userQuery) {
-        LambdaQueryWrapper<User> queryWrapper = buildLambdaQueryWrapper(userQuery);
+   @Override
+   public UserVO updateProfile(String uid, UpdateProfileRequest request) {
+      User user = this.userRepository.findByUid(uid).orElseThrow(() -> new BusinessException(HttpStatus.NOT_FOUND, "User not found"));
+      if (request.getNickName() != null && !request.getNickName().isBlank()) {
+         user.setNickName(request.getNickName().trim());
+      }
 
-        return userMapper.selectOne(queryWrapper);
-    }
+      if (request.getGender() != null) {
+         user.setGender(request.getGender());
+      }
 
-    @Override
-    public UserVO getUserVOByUid(String uid) {
-        LambdaQueryWrapper<User> queryWrapper = new LambdaQueryWrapper<>();
-        queryWrapper.eq(User::getUid, uid);
-        User user = userMapper.selectOne(queryWrapper);
-        return UserVO.of(user);
-    }
+      if (request.getPrivacyLevel() != null) {
+         user.setPrivacyLevel(request.getPrivacyLevel());
+      }
+
+      if (request.getIntroduction() != null) {
+         user.setIntroduction(request.getIntroduction().trim());
+      }
+
+      if (request.getAreaName() != null) {
+         user.setAreaName(request.getAreaName().trim());
+      }
+
+      if (request.getAreaCode() != null) {
+         user.setAreaCode(request.getAreaCode().trim());
+      }
+
+      this.userRepository.update(user);
+      return UserVO.of(user, this.sessionRegistry.isOnline(uid));
+   }
+
+   @Override
+   public void changePassword(String uid, ChangePasswordRequest request) {
+      User user = this.userRepository.findByUid(uid).orElseThrow(() -> new BusinessException(HttpStatus.NOT_FOUND, "User not found"));
+      if (!this.passwordEncoder.matches(request.getOldPassword(), user.getPassword())) {
+         throw new BusinessException(HttpStatus.BAD_REQUEST, "Current password is incorrect");
+      } else {
+         user.setPassword(this.passwordEncoder.encode(request.getNewPassword()));
+         this.userRepository.update(user);
+         this.refreshTokenRepository.revokeAllForUser(uid);
+      }
+   }
+
+   private boolean contains(String haystack, String needle) {
+      return haystack != null && needle != null && haystack.toLowerCase(Locale.ROOT).contains(needle.toLowerCase(Locale.ROOT));
+   }
 }

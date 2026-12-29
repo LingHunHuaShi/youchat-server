@@ -2,9 +2,11 @@ user:
   uidLength: 12
 
 auth:
-  captchaExpire: 3600
-  tokenExpireMinutes: 36000
-  rsaKeyPath: /Users/zouzhenghan/Documents/Coding/YouChat-Backend/src/main/resources/
+  captchaExpire: 300
+  accessTokenExpireMinutes: 120
+  refreshTokenExpireDays: 30
+  rateLimitMaxRequests: 20
+  rateLimitWindowSeconds: 60
 
 group:
   maxGroupPerUser: 10

@@ -1,33 +1,21 @@
 package com.zzh.youchatbackend.module.chat.entity.enums;
 
 import com.baomidou.mybatisplus.annotation.EnumValue;
-import lombok.Getter;
 
-@Getter
 public enum ContactApplyStatusEnum {
-    /**
-     * 未操作
-     */
-    NOT_OPERATED(0),
+   NOT_OPERATED(0),
+   ACCEPTED(1),
+   REJECTED(2),
+   REJECTED_AND_BLACKLISTED(3);
 
-    /**
-     * 已同意
-     */
-    ACCEPTED(1),
+   @EnumValue
+   private final int code;
 
-    /**
-     * 已拒绝
-     */
-    REJECTED(2),
+   private ContactApplyStatusEnum(int code) {
+      this.code = code;
+   }
 
-    /**
-     * 已拒绝并拉黑
-     */
-    REJECTED_AND_BLACKLISTED(3);
-
-    @EnumValue
-    private final int code;
-    ContactApplyStatusEnum(int code) {
-        this.code = code;
-    }
+   public int getCode() {
+      return this.code;
+   }
 }

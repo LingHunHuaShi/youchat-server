@@ -1,34 +1,41 @@
 package com.zzh.youchatbackend.module.chat.entity.vo;
 
 import com.zzh.youchatbackend.common.entity.po.Group;
-import lombok.Builder;
-import lombok.Getter;
-import lombok.Setter;
 import org.springframework.web.multipart.MultipartFile;
 
-@Getter
-@Setter
 public class GroupVO extends Group {
-    // 头像原图，用于请求原图时显示
-    private MultipartFile avatarFile;
-    // 头像缩略图，用于正常显示
-    private MultipartFile avatarCover;
+   private MultipartFile avatarFile;
+   private MultipartFile avatarCover;
 
-    public GroupVO() {
-        super();
-    }
+   public GroupVO() {
+   }
 
-    public GroupVO(Group group, MultipartFile avatarFile, MultipartFile avatarCover) {
-        setGid(group.getGid());
-        setGroupName(group.getGroupName());
-        setGroupNotice(group.getGroupNotice());
-        setOwnerUid(group.getOwnerUid());
-        setPrivacyLevel(group.getPrivacyLevel());
-        setGroupStats(group.getGroupStats());
-        setCreateTime(group.getCreateTime());
-        setUpdateTime(group.getUpdateTime());
+   public GroupVO(Group group, MultipartFile avatarFile, MultipartFile avatarCover) {
+      this.setGid(group.getGid());
+      this.setGroupName(group.getGroupName());
+      this.setGroupNotice(group.getGroupNotice());
+      this.setOwnerUid(group.getOwnerUid());
+      this.setPrivacyLevel(group.getPrivacyLevel());
+      this.setGroupStats(group.getGroupStats());
+      this.setCreateTime(group.getCreateTime());
+      this.setUpdateTime(group.getUpdateTime());
+      this.setAvatarCover(avatarCover);
+      this.setAvatarFile(avatarFile);
+   }
 
-        setAvatarCover(avatarCover);
-        setAvatarFile(avatarFile);
-    }
+   public MultipartFile getAvatarFile() {
+      return this.avatarFile;
+   }
+
+   public MultipartFile getAvatarCover() {
+      return this.avatarCover;
+   }
+
+   public void setAvatarFile(final MultipartFile avatarFile) {
+      this.avatarFile = avatarFile;
+   }
+
+   public void setAvatarCover(final MultipartFile avatarCover) {
+      this.avatarCover = avatarCover;
+   }
 }

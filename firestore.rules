@@ -1,0 +1,27 @@
+rules_version = '2';
+
+// Assumed Data Model (Server-Only Backend via Google Cloud Run Java Firestore SDK / ADC):
+// - users/{uid}: uid, email, emailLower, nickName, privacyLevel, gender, password (BCrypt), introduction, status, createTime, lastLoginTime, lastLogoutTime, areaName, areaCode
+// - unique_uids/{emailLower}: uid, email, status
+// - groups/{gid}: gid, groupName, groupNotice, ownerUid, privacyLevel, groupStats, createTime, updateTime
+// - contacts/{uid}_{contactId}: uid, contactId, contactType, status, createTime, updateTime
+// - contact_applies/{applyId}: applyId, applicantId, contactId, contactType, applyTime, status, operatorId, applyInfo
+// - conversations/{conversationId}: conversationId, type, participantIds, lastSeq, lastMessagePreview, lastMessageSenderUid, lastMessageTime, createdAt, updatedAt
+// - conversations/{conversationId}/messages/{seqPadded}: msgId, conversationId, seq, clientMsgId, senderUid, receiverUid, msgType, content, createdAt
+// - conversations/{conversationId}/dedup/{senderUid}_{clientMsgId}: msgId, seq, createdAt
+// - user_conversations/{uid}_{conversationId}: uid, conversationId, peerUid, type, unreadCount, lastReadSeq, lastSeq, lastMessagePreview, lastMessageSenderUid, lastMessageTime, updatedAt
+// - refresh_tokens/{tokenHash}: tokenHash, uid, expiresAt, revoked, createdAt
+// - _system_config/jwt_rsa_keypair: publicKeyPem, privateKeyPem, updatedAt
+//
+// Access Matrix:
+// - All collections and subcollections are strictly server-only (Cloud Run Java backend using Application Default Credentials).
+// - Direct client SDK reads and writes are completely denied across all paths.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
+
