@@ -787,16 +787,38 @@ public class InMemoryStorageConfig {
          }
 
          @Override
+         public void markRotated(String tokenHash, long rotatedAt) {
+            RefreshTokenRecord r = InMemoryStorageConfig.this.refreshTokens.get(tokenHash);
+            if (r != null) {
+               r.setRevoked(true);
+               r.setRotatedAt(rotatedAt);
+            }
+         }
+
+         @Override
          public void revoke(String tokenHash) {
             RefreshTokenRecord r = InMemoryStorageConfig.this.refreshTokens.get(tokenHash);
             if (r != null) {
                r.setRevoked(true);
+               r.setRotatedAt(0L);
             }
          }
 
          @Override
          public void revokeAllForUser(String uid) {
-            InMemoryStorageConfig.this.refreshTokens.values().stream().filter(r -> uid.equals(r.getUid())).forEach(r -> r.setRevoked(true));
+            this.revokeAllForUserExcept(uid, null);
+         }
+
+         @Override
+         public void revokeAllForUserExcept(String uid, String excludeTokenHash) {
+            boolean hasExclude = excludeTokenHash != null && !excludeTokenHash.isBlank();
+            InMemoryStorageConfig.this.refreshTokens.values().stream()
+               .filter(r -> uid.equals(r.getUid()))
+               .filter(r -> !hasExclude || !excludeTokenHash.equals(r.getTokenHash()))
+               .forEach(r -> {
+                  r.setRevoked(true);
+                  r.setRotatedAt(0L);
+               });
          }
       };
    }

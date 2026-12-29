@@ -33,6 +33,11 @@ public class LoginVO {
       message = "Captcha image UUID is required"
    )
    private String captchaImgUuid;
+   @Size(
+      max = 128,
+      message = "Device ID is too long"
+   )
+   private String deviceId;
 
    public static LoginVO.LoginVOBuilder builder() {
       return new LoginVO.LoginVOBuilder();
@@ -54,6 +59,10 @@ public class LoginVO {
       return this.captchaImgUuid;
    }
 
+   public String getDeviceId() {
+      return this.deviceId;
+   }
+
    public void setEmail(final String email) {
       this.email = email;
    }
@@ -68,6 +77,10 @@ public class LoginVO {
 
    public void setCaptchaImgUuid(final String captchaImgUuid) {
       this.captchaImgUuid = captchaImgUuid;
+   }
+
+   public void setDeviceId(final String deviceId) {
+      this.deviceId = deviceId;
    }
 
    @Override
@@ -90,7 +103,13 @@ public class LoginVO {
                if (this$captchaCode == null ? other$captchaCode == null : this$captchaCode.equals(other$captchaCode)) {
                   Object this$captchaImgUuid = this.getCaptchaImgUuid();
                   Object other$captchaImgUuid = other.getCaptchaImgUuid();
-                  return this$captchaImgUuid == null ? other$captchaImgUuid == null : this$captchaImgUuid.equals(other$captchaImgUuid);
+                  if (this$captchaImgUuid == null ? other$captchaImgUuid == null : this$captchaImgUuid.equals(other$captchaImgUuid)) {
+                     Object this$deviceId = this.getDeviceId();
+                     Object other$deviceId = other.getDeviceId();
+                     return this$deviceId == null ? other$deviceId == null : this$deviceId.equals(other$deviceId);
+                  } else {
+                     return false;
+                  }
                } else {
                   return false;
                }
@@ -118,7 +137,9 @@ public class LoginVO {
       Object $captchaCode = this.getCaptchaCode();
       result = result * 59 + ($captchaCode == null ? 43 : $captchaCode.hashCode());
       Object $captchaImgUuid = this.getCaptchaImgUuid();
-      return result * 59 + ($captchaImgUuid == null ? 43 : $captchaImgUuid.hashCode());
+      result = result * 59 + ($captchaImgUuid == null ? 43 : $captchaImgUuid.hashCode());
+      Object $deviceId = this.getDeviceId();
+      return result * 59 + ($deviceId == null ? 43 : $deviceId.hashCode());
    }
 
    @Override
@@ -131,6 +152,8 @@ public class LoginVO {
          + this.getCaptchaCode()
          + ", captchaImgUuid="
          + this.getCaptchaImgUuid()
+         + ", deviceId="
+         + this.getDeviceId()
          + ")";
    }
 
@@ -138,10 +161,15 @@ public class LoginVO {
    }
 
    public LoginVO(final String email, final String password, final String captchaCode, final String captchaImgUuid) {
+      this(email, password, captchaCode, captchaImgUuid, null);
+   }
+
+   public LoginVO(final String email, final String password, final String captchaCode, final String captchaImgUuid, final String deviceId) {
       this.email = email;
       this.password = password;
       this.captchaCode = captchaCode;
       this.captchaImgUuid = captchaImgUuid;
+      this.deviceId = deviceId;
    }
 
    public static class LoginVOBuilder {
@@ -149,6 +177,7 @@ public class LoginVO {
       private String password;
       private String captchaCode;
       private String captchaImgUuid;
+      private String deviceId;
 
       LoginVOBuilder() {
       }
@@ -173,8 +202,13 @@ public class LoginVO {
          return this;
       }
 
+      public LoginVO.LoginVOBuilder deviceId(final String deviceId) {
+         this.deviceId = deviceId;
+         return this;
+      }
+
       public LoginVO build() {
-         return new LoginVO(this.email, this.password, this.captchaCode, this.captchaImgUuid);
+         return new LoginVO(this.email, this.password, this.captchaCode, this.captchaImgUuid, this.deviceId);
       }
 
       @Override
@@ -187,6 +221,8 @@ public class LoginVO {
             + this.captchaCode
             + ", captchaImgUuid="
             + this.captchaImgUuid
+            + ", deviceId="
+            + this.deviceId
             + ")";
       }
    }

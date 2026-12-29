@@ -7,7 +7,11 @@ public interface RefreshTokenRepository {
 
    Optional<RefreshTokenRecord> findByTokenHash(String tokenHash);
 
+   void markRotated(String tokenHash, long rotatedAt);
+
    void revoke(String tokenHash);
 
    void revokeAllForUser(String uid);
+
+   void revokeAllForUserExcept(String uid, String excludeTokenHash);
 }

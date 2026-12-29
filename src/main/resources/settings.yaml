@@ -3,8 +3,9 @@ user:
 
 auth:
   captchaExpire: 300
-  accessTokenExpireMinutes: 120
-  refreshTokenExpireDays: 30
+  accessTokenExpireMinutes: 1440
+  refreshTokenExpireDays: 365
+  refreshGraceSeconds: 60
   rateLimitMaxRequests: 20
   rateLimitWindowSeconds: 60
 

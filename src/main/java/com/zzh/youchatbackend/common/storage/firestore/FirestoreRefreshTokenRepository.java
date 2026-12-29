@@ -37,6 +37,10 @@ public class FirestoreRefreshTokenRepository implements RefreshTokenRepository {
          map.put("expiresAt", record.getExpiresAt());
          map.put("revoked", record.isRevoked());
          map.put("createdAt", record.getCreatedAt());
+         map.put("rotatedAt", record.getRotatedAt());
+         if (record.getDeviceId() != null) {
+            map.put("deviceId", record.getDeviceId());
+         }
          this.firestore.collection("refresh_tokens").document(record.getTokenHash()).set(map).get();
       } catch (ExecutionException | InterruptedException var3) {
          throw this.error("save", var3);
@@ -56,6 +60,8 @@ public class FirestoreRefreshTokenRepository implements RefreshTokenRepository {
                   .expiresAt(FirestoreSupport.getLong(d, "expiresAt", 0L))
                   .revoked(FirestoreSupport.getBoolean(d, "revoked", false))
                   .createdAt(FirestoreSupport.getLong(d, "createdAt", 0L))
+                  .rotatedAt(FirestoreSupport.getLong(d, "rotatedAt", 0L))
+                  .deviceId(FirestoreSupport.getString(d, "deviceId"))
                   .build()
             );
          } else {
@@ -67,9 +73,20 @@ public class FirestoreRefreshTokenRepository implements RefreshTokenRepository {
    }
 
    @Override
+   public void markRotated(String tokenHash, long rotatedAt) {
+      try {
+         this.firestore.collection("refresh_tokens").document(tokenHash).update(Map.of("revoked", true, "rotatedAt", rotatedAt)).get();
+      } catch (ExecutionException | InterruptedException var4) {
+         if (var4 instanceof InterruptedException) {
+            Thread.currentThread().interrupt();
+         }
+      }
+   }
+
+   @Override
    public void revoke(String tokenHash) {
       try {
-         this.firestore.collection("refresh_tokens").document(tokenHash).update("revoked", true).get();
+         this.firestore.collection("refresh_tokens").document(tokenHash).update(Map.of("revoked", true, "rotatedAt", 0L)).get();
       } catch (ExecutionException | InterruptedException var3) {
          if (var3 instanceof InterruptedException) {
             Thread.currentThread().interrupt();
@@ -79,14 +96,24 @@ public class FirestoreRefreshTokenRepository implements RefreshTokenRepository {
 
    @Override
    public void revokeAllForUser(String uid) {
+      this.revokeAllForUserExcept(uid, null);
+   }
+
+   @Override
+   public void revokeAllForUserExcept(String uid, String excludeTokenHash) {
       try {
+         boolean hasExclude = excludeTokenHash != null && !excludeTokenHash.isBlank();
          for (QueryDocumentSnapshot doc : this.firestore.collection("refresh_tokens").whereEqualTo("uid", uid).get().get().getDocuments()) {
-            if (!Boolean.TRUE.equals(doc.getBoolean("revoked"))) {
-               doc.getReference().update("revoked", true).get();
+            if (hasExclude && doc.getId().equals(excludeTokenHash)) {
+               continue;
+            }
+            Map<String, Object> data = doc.getData();
+            if (!Boolean.TRUE.equals(doc.getBoolean("revoked")) || FirestoreSupport.getLong(data, "rotatedAt", 0L) > 0L) {
+               doc.getReference().update(Map.of("revoked", true, "rotatedAt", 0L)).get();
             }
          }
       } catch (ExecutionException | InterruptedException var5) {
-         throw this.error("revokeAllForUser", var5);
+         throw this.error("revokeAllForUserExcept", var5);
       }
    }
 

@@ -13,7 +13,11 @@ public interface AuthService {
 
    UserTokenVO login(LoginVO loginVO, String clientIp);
 
-   UserTokenVO refresh(String refreshToken);
+   default UserTokenVO refresh(String refreshToken) {
+      return this.refresh(refreshToken, null);
+   }
+
+   UserTokenVO refresh(String refreshToken, String deviceId);
 
    String logout(String refreshToken);
 

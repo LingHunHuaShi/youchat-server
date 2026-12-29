@@ -6,6 +6,7 @@ import com.zzh.youchatbackend.common.entity.query.UserQuery;
 import com.zzh.youchatbackend.common.exception.BusinessException;
 import com.zzh.youchatbackend.common.storage.RefreshTokenRepository;
 import com.zzh.youchatbackend.common.storage.UserRepository;
+import com.zzh.youchatbackend.common.token.JwtTokenUtils;
 import com.zzh.youchatbackend.module.common.entity.vo.ChangePasswordRequest;
 import com.zzh.youchatbackend.module.common.entity.vo.UpdateProfileRequest;
 import com.zzh.youchatbackend.module.common.entity.vo.UserVO;
@@ -23,6 +24,7 @@ import org.springframework.stereotype.Service;
 public class UserServiceImpl implements UserService {
    private final UserRepository userRepository;
    private final RefreshTokenRepository refreshTokenRepository;
+   private final JwtTokenUtils jwtTokenUtils;
    private final PasswordEncoder passwordEncoder;
    private final WebSocketSessionRegistry sessionRegistry;
    private final MediaService mediaService;
@@ -30,12 +32,14 @@ public class UserServiceImpl implements UserService {
    public UserServiceImpl(
       UserRepository userRepository,
       RefreshTokenRepository refreshTokenRepository,
+      JwtTokenUtils jwtTokenUtils,
       PasswordEncoder passwordEncoder,
       WebSocketSessionRegistry sessionRegistry,
       MediaService mediaService
    ) {
       this.userRepository = userRepository;
       this.refreshTokenRepository = refreshTokenRepository;
+      this.jwtTokenUtils = jwtTokenUtils;
       this.passwordEncoder = passwordEncoder;
       this.sessionRegistry = sessionRegistry;
       this.mediaService = mediaService;
@@ -145,7 +149,12 @@ public class UserServiceImpl implements UserService {
       }
       user.setPassword(this.passwordEncoder.encode(request.getNewPassword()));
       this.userRepository.update(user);
-      this.refreshTokenRepository.revokeAllForUser(uid);
+      String currentRt = request.getCurrentRefreshToken();
+      if (currentRt != null && !currentRt.isBlank()) {
+         this.refreshTokenRepository.revokeAllForUserExcept(uid, this.jwtTokenUtils.sha256Hex(currentRt.trim()));
+      } else {
+         this.refreshTokenRepository.revokeAllForUser(uid);
+      }
    }
 
    private boolean contains(String haystack, String needle) {

@@ -27,7 +27,7 @@ public class JwtTokenUtils {
    private final RsaKeyProvider rsaKeyProvider;
    private final CacheStore cacheStore;
    private final SecureRandom secureRandom = new SecureRandom();
-   @Value("${auth.accessTokenExpireMinutes:120}")
+   @Value("${auth.accessTokenExpireMinutes:1440}")
    private Float accessTokenExpireMinutes;
 
    public JwtTokenUtils(RsaKeyProvider rsaKeyProvider, CacheStore cacheStore) {

@@ -204,6 +204,8 @@ CREATE TABLE IF NOT EXISTS `refresh_token` (
     `expires_at` BIGINT NOT NULL,
     `revoked` TINYINT(1) NOT NULL DEFAULT 0,
     `created_at` BIGINT NOT NULL,
+    `rotated_at` BIGINT NOT NULL DEFAULT 0,
+    `device_id` VARCHAR(128) NULL,
     PRIMARY KEY (`token_hash`),
     KEY `idx_refresh_uid` (`uid`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

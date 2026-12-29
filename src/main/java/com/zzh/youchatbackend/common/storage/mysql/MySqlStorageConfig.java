@@ -696,8 +696,8 @@ public class MySqlStorageConfig {
          @Override
          public void save(RefreshTokenRecord r) {
             jdbc.update(
-               "INSERT INTO refresh_token (token_hash, uid, expires_at, revoked, created_at) VALUES (?, ?, ?, ?, ?)",
-               r.getTokenHash(), r.getUid(), r.getExpiresAt(), r.isRevoked() ? 1 : 0, r.getCreatedAt()
+               "INSERT INTO refresh_token (token_hash, uid, expires_at, revoked, created_at, rotated_at, device_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
+               r.getTokenHash(), r.getUid(), r.getExpiresAt(), r.isRevoked() ? 1 : 0, r.getCreatedAt(), r.getRotatedAt(), r.getDeviceId()
             );
          }
 
@@ -711,19 +711,35 @@ public class MySqlStorageConfig {
                   .expiresAt(rs.getLong("expires_at"))
                   .revoked(rs.getInt("revoked") != 0)
                   .createdAt(rs.getLong("created_at"))
+                  .rotatedAt(rs.getLong("rotated_at"))
+                  .deviceId(rs.getString("device_id"))
                   .build(),
                tokenHash
             ).stream().findFirst();
          }
 
          @Override
+         public void markRotated(String tokenHash, long rotatedAt) {
+            jdbc.update("UPDATE refresh_token SET revoked = 1, rotated_at = ? WHERE token_hash = ?", rotatedAt, tokenHash);
+         }
+
+         @Override
          public void revoke(String tokenHash) {
-            jdbc.update("UPDATE refresh_token SET revoked = 1 WHERE token_hash = ?", tokenHash);
+            jdbc.update("UPDATE refresh_token SET revoked = 1, rotated_at = 0 WHERE token_hash = ?", tokenHash);
          }
 
          @Override
          public void revokeAllForUser(String uid) {
-            jdbc.update("UPDATE refresh_token SET revoked = 1 WHERE uid = ?", uid);
+            jdbc.update("UPDATE refresh_token SET revoked = 1, rotated_at = 0 WHERE uid = ?", uid);
+         }
+
+         @Override
+         public void revokeAllForUserExcept(String uid, String excludeTokenHash) {
+            if (excludeTokenHash == null || excludeTokenHash.isBlank()) {
+               this.revokeAllForUser(uid);
+               return;
+            }
+            jdbc.update("UPDATE refresh_token SET revoked = 1, rotated_at = 0 WHERE uid = ? AND token_hash <> ?", uid, excludeTokenHash);
          }
       };
    }

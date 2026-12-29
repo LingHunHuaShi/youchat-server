@@ -29,6 +29,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -39,6 +40,7 @@ import org.springframework.stereotype.Service;
 @Service
 public class AuthServiceImpl implements AuthService {
    private static final Logger log = LoggerFactory.getLogger(AuthServiceImpl.class);
+   private static final int MAX_ROTATED_CACHE_SIZE = 2048;
    private final CacheStore cacheStore;
    private final UserRepository userRepository;
    private final UniqueUidRepository uniqueUidRepository;
@@ -47,16 +49,22 @@ public class AuthServiceImpl implements AuthService {
    private final StringUtils stringUtils;
    private final JwtTokenUtils jwtTokenUtils;
    private final WebSocketSessionRegistry sessionRegistry;
+   private final ConcurrentHashMap<String, RotatedTokenCacheEntry> rotatedTokenCache = new ConcurrentHashMap<>();
    @Value("${auth.captchaExpire:300}")
    private long captchaExpireSeconds;
-   @Value("${auth.refreshTokenExpireDays:30}")
+   @Value("${auth.refreshTokenExpireDays:365}")
    private long refreshTokenExpireDays;
+   @Value("${auth.refreshGraceSeconds:60}")
+   private long refreshGraceSeconds;
    @Value("${auth.rateLimitMaxRequests:20}")
    private int rateLimitMaxRequests;
    @Value("${auth.rateLimitWindowSeconds:60}")
    private long rateLimitWindowSeconds;
    @Value("${admin.email:}")
    private String adminEmails;
+
+   private record RotatedTokenCacheEntry(String uid, UserTokenVO tokenVO, long expiresAtMs) {
+   }
 
    public AuthServiceImpl(
       CacheStore cacheStore,
@@ -141,32 +149,52 @@ public class AuthServiceImpl implements AuthService {
          } else {
             user.setLastLoginTime(LocalDateTime.now());
             this.userRepository.update(user);
-            return this.issueTokens(user);
+            return this.issueTokens(user, this.normalizeDeviceId(loginVO.getDeviceId()));
          }
       }
    }
 
    @Override
-   public UserTokenVO refresh(String refreshToken) {
-      if (refreshToken != null && !refreshToken.isBlank()) {
-         String hash = this.jwtTokenUtils.sha256Hex(refreshToken);
-         RefreshTokenRecord record = this.refreshTokenRepository
-            .findByTokenHash(hash)
-            .orElseThrow(() -> new BusinessException(HttpStatus.UNAUTHORIZED, "Invalid refresh token"));
-         long now = System.currentTimeMillis();
-         if (!record.isRevoked() && record.getExpiresAt() >= now) {
-            User user = this.userRepository.findByUid(record.getUid()).orElseThrow(() -> new BusinessException(HttpStatus.UNAUTHORIZED, "User not found"));
-            if (user.getStatus() == UserStatusEnum.BANNED) {
-               throw new BusinessException(HttpStatus.FORBIDDEN, "User is banned");
-            } else {
-               this.refreshTokenRepository.revoke(hash);
-               return this.issueTokens(user);
-            }
-         } else {
-            throw new BusinessException(HttpStatus.UNAUTHORIZED, "Refresh token expired or revoked");
-         }
-      } else {
+   public UserTokenVO refresh(String refreshToken, String deviceId) {
+      if (refreshToken == null || refreshToken.isBlank()) {
          throw new BusinessException(HttpStatus.UNAUTHORIZED, "Refresh token is required");
+      }
+      String hash = this.jwtTokenUtils.sha256Hex(refreshToken);
+      RefreshTokenRecord record = this.refreshTokenRepository
+         .findByTokenHash(hash)
+         .orElseThrow(() -> new BusinessException(HttpStatus.UNAUTHORIZED, "Invalid refresh token"));
+      long now = System.currentTimeMillis();
+      User user = this.userRepository.findByUid(record.getUid()).orElseThrow(() -> new BusinessException(HttpStatus.UNAUTHORIZED, "User not found"));
+      if (user.getStatus() == UserStatusEnum.BANNED) {
+         throw new BusinessException(HttpStatus.FORBIDDEN, "User is banned");
+      }
+      if (record.getExpiresAt() > 0L && record.getExpiresAt() < now) {
+         throw new BusinessException(HttpStatus.UNAUTHORIZED, "Refresh token expired");
+      }
+      String reqDeviceId = this.normalizeDeviceId(deviceId);
+      String recDeviceId = this.normalizeDeviceId(record.getDeviceId());
+      if (reqDeviceId != null && recDeviceId != null && !recDeviceId.equals(reqDeviceId)) {
+         throw new BusinessException(HttpStatus.UNAUTHORIZED, "Refresh token device mismatch");
+      }
+      String effectiveDeviceId = reqDeviceId != null ? reqDeviceId : recDeviceId;
+      long graceMs = this.refreshGraceSeconds > 0L ? this.refreshGraceSeconds * 1000L : 0L;
+      if (!record.isRevoked()) {
+         UserTokenVO issued = this.issueTokens(user, effectiveDeviceId);
+         this.refreshTokenRepository.markRotated(hash, now);
+         if (graceMs > 0L) {
+            this.cacheRotatedToken(hash, user.getUid(), issued, now + graceMs, now);
+         }
+         return issued;
+      } else if (record.getRotatedAt() > 0L && graceMs > 0L && (now - record.getRotatedAt()) <= graceMs) {
+         RotatedTokenCacheEntry cached = this.rotatedTokenCache.get(hash);
+         if (cached != null && cached.expiresAtMs() >= now) {
+            return cached.tokenVO();
+         }
+         UserTokenVO issued = this.issueTokens(user, effectiveDeviceId);
+         this.cacheRotatedToken(hash, user.getUid(), issued, now + graceMs, now);
+         return issued;
+      } else {
+         throw new BusinessException(HttpStatus.UNAUTHORIZED, "Refresh token expired or revoked");
       }
    }
 
@@ -175,6 +203,7 @@ public class AuthServiceImpl implements AuthService {
       TokenPrincipal principal = AuthContext.require();
       long remainingTtl = Math.max(1L, principal.expiresAtEpochSeconds() - Instant.now().getEpochSecond());
       this.cacheStore.blacklistToken(principal.jti(), remainingTtl);
+      this.rotatedTokenCache.entrySet().removeIf(e -> principal.uid().equals(e.getValue().uid()));
       if (refreshToken != null && !refreshToken.isBlank()) {
          this.refreshTokenRepository.revoke(this.jwtTokenUtils.sha256Hex(refreshToken));
       } else {
@@ -196,11 +225,11 @@ public class AuthServiceImpl implements AuthService {
       return UserVO.of(user, this.sessionRegistry.isOnline(uid));
    }
 
-   private UserTokenVO issueTokens(User user) {
+   private UserTokenVO issueTokens(User user, String deviceId) {
       String accessToken = this.jwtTokenUtils.createAccessToken(user.getUid());
       String refreshToken = this.jwtTokenUtils.generateRefreshToken();
       long now = System.currentTimeMillis();
-      long expiresAt = now + this.refreshTokenExpireDays * 24L * 3600L * 1000L;
+      long expiresAt = this.refreshTokenExpireDays <= 0L ? 0L : now + this.refreshTokenExpireDays * 24L * 3600L * 1000L;
       this.refreshTokenRepository
          .save(
             RefreshTokenRecord.builder()
@@ -209,6 +238,8 @@ public class AuthServiceImpl implements AuthService {
                .expiresAt(expiresAt)
                .revoked(false)
                .createdAt(now)
+               .rotatedAt(0L)
+               .deviceId(this.normalizeDeviceId(deviceId))
                .build()
          );
       boolean isAdmin = Arrays.stream((this.adminEmails == null ? "" : this.adminEmails).split(","))
@@ -224,6 +255,21 @@ public class AuthServiceImpl implements AuthService {
          .nickname(user.getNickName())
          .isAdmin(isAdmin)
          .build();
+   }
+
+   private void cacheRotatedToken(String hash, String uid, UserTokenVO issued, long expiresAtMs, long nowMs) {
+      if (this.rotatedTokenCache.size() > MAX_ROTATED_CACHE_SIZE) {
+         this.rotatedTokenCache.entrySet().removeIf(e -> nowMs > e.getValue().expiresAtMs());
+      }
+      this.rotatedTokenCache.put(hash, new RotatedTokenCacheEntry(uid, issued, expiresAtMs));
+   }
+
+   private String normalizeDeviceId(String deviceId) {
+      if (deviceId == null) {
+         return null;
+      }
+      String trimmed = deviceId.trim();
+      return trimmed.isEmpty() ? null : trimmed;
    }
 
    private void enforceRateLimit(String key, int limit) {

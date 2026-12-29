@@ -17,6 +17,7 @@ public class ChangePasswordRequest {
       message = "New password length must be between 8 and 72 characters"
    )
    private String newPassword;
+   private String currentRefreshToken;
 
    public String getOldPassword() {
       return this.oldPassword;
@@ -26,12 +27,20 @@ public class ChangePasswordRequest {
       return this.newPassword;
    }
 
+   public String getCurrentRefreshToken() {
+      return this.currentRefreshToken;
+   }
+
    public void setOldPassword(final String oldPassword) {
       this.oldPassword = oldPassword;
    }
 
    public void setNewPassword(final String newPassword) {
       this.newPassword = newPassword;
+   }
+
+   public void setCurrentRefreshToken(final String currentRefreshToken) {
+      this.currentRefreshToken = currentRefreshToken;
    }
 
    @Override
@@ -48,7 +57,13 @@ public class ChangePasswordRequest {
          if (this$oldPassword == null ? other$oldPassword == null : this$oldPassword.equals(other$oldPassword)) {
             Object this$newPassword = this.getNewPassword();
             Object other$newPassword = other.getNewPassword();
-            return this$newPassword == null ? other$newPassword == null : this$newPassword.equals(other$newPassword);
+            if (this$newPassword == null ? other$newPassword == null : this$newPassword.equals(other$newPassword)) {
+               Object this$currentRefreshToken = this.getCurrentRefreshToken();
+               Object other$currentRefreshToken = other.getCurrentRefreshToken();
+               return this$currentRefreshToken == null ? other$currentRefreshToken == null : this$currentRefreshToken.equals(other$currentRefreshToken);
+            } else {
+               return false;
+            }
          } else {
             return false;
          }
@@ -66,19 +81,32 @@ public class ChangePasswordRequest {
       Object $oldPassword = this.getOldPassword();
       result = result * 59 + ($oldPassword == null ? 43 : $oldPassword.hashCode());
       Object $newPassword = this.getNewPassword();
-      return result * 59 + ($newPassword == null ? 43 : $newPassword.hashCode());
+      result = result * 59 + ($newPassword == null ? 43 : $newPassword.hashCode());
+      Object $currentRefreshToken = this.getCurrentRefreshToken();
+      return result * 59 + ($currentRefreshToken == null ? 43 : $currentRefreshToken.hashCode());
    }
 
    @Override
    public String toString() {
-      return "ChangePasswordRequest(oldPassword=" + this.getOldPassword() + ", newPassword=" + this.getNewPassword() + ")";
+      return "ChangePasswordRequest(oldPassword="
+         + this.getOldPassword()
+         + ", newPassword="
+         + this.getNewPassword()
+         + ", currentRefreshToken="
+         + this.getCurrentRefreshToken()
+         + ")";
    }
 
    public ChangePasswordRequest() {
    }
 
    public ChangePasswordRequest(final String oldPassword, final String newPassword) {
+      this(oldPassword, newPassword, null);
+   }
+
+   public ChangePasswordRequest(final String oldPassword, final String newPassword, final String currentRefreshToken) {
       this.oldPassword = oldPassword;
       this.newPassword = newPassword;
+      this.currentRefreshToken = currentRefreshToken;
    }
 }

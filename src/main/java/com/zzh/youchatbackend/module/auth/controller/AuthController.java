@@ -50,7 +50,7 @@ public class AuthController {
 
    @PostMapping({"/refresh"})
    public ResponseEntity<ResponseVO<UserTokenVO>> refresh(@Valid @RequestBody RefreshRequest refreshRequest) {
-      return ResponseEntity.ok(ResponseVO.success(this.authService.refresh(refreshRequest.getRefreshToken())));
+      return ResponseEntity.ok(ResponseVO.success(this.authService.refresh(refreshRequest.getRefreshToken(), refreshRequest.getDeviceId())));
    }
 
    @PostMapping({"/logout"})
